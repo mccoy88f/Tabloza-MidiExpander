@@ -43,6 +43,8 @@ Access: **http://tabloza-me.local** (or the IP shown in Status)
 
 The UI is **bilingual** (IT/EN): use the **IT** / **EN** buttons at the top. Language preference is saved in the browser.
 
+The look follows the Tabloza brand (same as the tabloza.live event screen): "arena" black, the MidiExpander teal, Outfit / DM Sans / Chakra Petch fonts bundled on the device (they work offline too, in hotspot mode).
+
 | Section | Purpose |
 |---------|---------|
 | **Status** | mDNS address, per-interface IP, network mode, SF2, version, **connections**, sound/jack test, **MIDI Reset**, **Stop notes** |

@@ -186,19 +186,25 @@ _SETUP_HTML = """<!DOCTYPE html>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tabloza MidiExpander — Setup WSS</title>
   <style>
-    body {{ font-family: system-ui, sans-serif; margin: 2rem; line-height: 1.5; color: #e8fff9; background: #0f172a; max-width: 40rem; }}
+    body {{ font-family: "DM Sans", system-ui, sans-serif; margin: 0; padding: 2rem 1rem; line-height: 1.5; color: #fafafa; background: radial-gradient(36rem 26rem at 8% -8%, rgb(45 212 191 / 0.14), transparent 70%), #07070b; min-height: 100vh; box-sizing: border-box; }}
+    main {{ max-width: 40rem; margin: 0 auto; }}
+    main::before {{ content: ""; display: block; height: 3px; border-radius: 2px; margin-bottom: 1.5rem; background: linear-gradient(90deg, #ff3d8b, #ffc233, #22d3ee, #7c5cff, #34d399); }}
+    .brand {{ font-family: "Outfit", system-ui, sans-serif; font-weight: 800; font-size: 1.5rem; letter-spacing: -0.01em; margin: 0 0 1rem; }}
+    .brand span {{ color: #2dd4bf; }}
     h1 {{ font-size: 1.25rem; }}
-    p {{ color: #94a3b8; }}
-    .ok {{ color: #5eead4; font-weight: 600; }}
-    code {{ color: #cbd5e1; }}
-    a {{ color: #5eead4; }}
+    p {{ color: rgb(228 228 231 / 0.72); }}
+    .ok {{ color: #2dd4bf; font-weight: 700; }}
+    code {{ color: #fafafa; }}
+    a {{ color: #2dd4bf; }}
     .buttons {{ display: flex; gap: 0.75rem; margin-top: 1.5rem; flex-wrap: wrap; }}
-    .btn {{ display: inline-block; padding: 0.6rem 1.2rem; border-radius: 0.5rem; font-weight: 600; font-size: 1rem; font-family: inherit; text-decoration: none; cursor: pointer; }}
-    .btn-primary {{ background: #5eead4; color: #0f172a; border: none; }}
-    .btn-secondary {{ background: transparent; color: #5eead4; border: 1px solid #5eead4; }}
+    .btn {{ display: inline-block; padding: 0.7rem 1.25rem; border-radius: 10px; font-weight: 700; font-size: 1rem; font-family: inherit; text-decoration: none; cursor: pointer; }}
+    .btn-primary {{ background: #2dd4bf; color: #07070b; border: none; }}
+    .btn-secondary {{ background: transparent; color: #2dd4bf; border: 1px solid rgb(45 212 191 / 0.5); }}
   </style>
 </head>
 <body>
+<main>
+  <p class="brand">tabloza <span>midiexpander</span></p>
   <h1>Certificato WSS accettato</h1>
   <p class="ok">Porta {port} pronta per Tabloza Sing (<code>wss://{host}:{port}</code>).</p>
   <p>Chiudi questa scheda e torna al Display su tabloza.live. Se il browser lo chiede, consenti anche <strong>Rete locale</strong> per tabloza.live.</p>
@@ -212,6 +218,7 @@ _SETUP_HTML = """<!DOCTYPE html>
       setTimeout(function () {{ location.href = "https://tabloza.live"; }}, 300);
     }}
   </script>
+</main>
 </body>
 </html>"""
 

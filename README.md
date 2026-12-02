@@ -43,6 +43,8 @@ Accesso: **http://tabloza-me.local** (o l’IP mostrato in Stato)
 
 La UI è **bilingue** (IT/EN): usa i pulsanti **IT** / **EN** in alto. La lingua scelta viene salvata nel browser.
 
+Grafica col marchio Tabloza (come lo Schermo evento di tabloza.live): nero «arena», verde acqua del MidiExpander, font Outfit / DM Sans / Chakra Petch inclusi nel dispositivo (funzionano anche offline, in hotspot).
+
 | Sezione | Cosa fa |
 |---------|---------|
 | **Stato** | Indirizzo mDNS, IP per interfaccia, modalità rete, SF2, versione, **connessioni**, test suono/jack, **MIDI Reset**, **Stop note** |

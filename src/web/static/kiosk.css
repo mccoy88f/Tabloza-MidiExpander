@@ -2,19 +2,32 @@
    Tabloza MidiExpander — Kiosk Touch Interface CSS (4.3", 7", 11" & Mobile)
    ========================================================================== */
 
+@font-face { font-family: "Outfit"; font-weight: 600; font-display: swap; src: url("/static/fonts/outfit-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-weight: 700; font-display: swap; src: url("/static/fonts/outfit-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Outfit"; font-weight: 800; font-display: swap; src: url("/static/fonts/outfit-latin-800-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 400; font-display: swap; src: url("/static/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 500; font-display: swap; src: url("/static/fonts/dm-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "DM Sans"; font-weight: 700; font-display: swap; src: url("/static/fonts/dm-sans-latin-700-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 500; font-display: swap; src: url("/static/fonts/chakra-petch-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("/static/fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
+
+/* Marchio Tabloza «On Air» (vedi style.css): nero dell'arena, verde acqua del dispositivo. */
 :root {
-  --bg-dark: #0a0e14;
-  --bg-card: #131924;
-  --bg-card-hover: #1c2536;
-  --border-color: #263347;
-  --text-main: #f0f6fc;
-  --text-muted: #8b9ab0;
-  --accent-cyan: #00f2fe;
-  --accent-blue: #1f6feb;
-  --accent-green: #238636;
-  --accent-red: #da3633;
-  --accent-orange: #d29922;
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --bg-dark: #07070b;
+  --bg-card: #111118;
+  --bg-card-hover: #1a1a23;
+  --border-color: rgb(255 255 255 / 0.1);
+  --text-main: #fafafa;
+  --text-muted: rgb(228 228 231 / 0.62);
+  --accent-cyan: #2dd4bf;
+  --accent-blue: #0f766e;
+  --accent-green: #059669;
+  --accent-red: #e5364b;
+  --accent-orange: #ffc233;
+  --confetti: linear-gradient(90deg, #ff3d8b, #ffc233, #22d3ee, #7c5cff, #34d399);
+  --font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Outfit", system-ui, sans-serif;
+  --font-hud: "Chakra Petch", "Outfit", system-ui, sans-serif;
 }
 
 * {
@@ -107,7 +120,7 @@ html, body {
 .kiosk-tab-btn.active {
   color: var(--text-main);
   border-bottom-color: var(--accent-cyan);
-  background: rgba(0, 242, 254, 0.08);
+  background: rgba(45, 212, 191, 0.08);
 }
 
 .kiosk-status-badge {
@@ -284,7 +297,7 @@ input[type="range"].kiosk-slider-input {
   font-weight: 800;
   letter-spacing: 0.5px;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(218, 54, 51, 0.4);
+  box-shadow: 0 4px 14px rgba(229, 54, 75, 0.4);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -300,7 +313,7 @@ input[type="range"].kiosk-slider-input {
 
 .btn-panic.success {
   background-color: var(--accent-green);
-  box-shadow: 0 4px 14px rgba(35, 134, 54, 0.4);
+  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.4);
 }
 
 /* General Buttons */
@@ -365,7 +378,7 @@ input[type="range"].kiosk-slider-input {
 
 .sf2-item-btn.active {
   border-color: var(--accent-cyan);
-  background-color: rgba(0, 242, 254, 0.08);
+  background-color: rgba(45, 212, 191, 0.08);
 }
 
 .sf2-action-btns {
@@ -428,10 +441,10 @@ input[type="range"].kiosk-slider-input {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  background: rgba(0, 242, 254, 0.06);
+  background: rgba(45, 212, 191, 0.06);
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid rgba(0, 242, 254, 0.15);
+  border: 1px solid rgba(45, 212, 191, 0.15);
 }
 
 /* Pull to Refresh Indicator */
@@ -549,33 +562,33 @@ input[type="range"].kiosk-slider-input {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #484f58;
+  background: #2a2a35;
   margin: 0 auto 4px auto;
   transition: background-color 0.3s, box-shadow 0.3s;
 }
 
 .act-dot.ready {
-  background-color: #3fb950;
-  box-shadow: 0 0 6px rgba(63, 185, 80, 0.5);
+  background-color: #34d399;
+  box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
   opacity: 0.7;
 }
 
 .act-dot.live {
-  background-color: #2ecc71;
-  box-shadow: 0 0 10px rgba(46, 204, 113, 0.95);
+  background-color: #34d399;
+  box-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
   opacity: 1;
   animation: pulse-dot 0.8s infinite alternate;
 }
 
 .act-dot.loading {
-  background-color: #d29922;
-  box-shadow: 0 0 6px rgba(210, 153, 34, 0.6);
+  background-color: #ffc233;
+  box-shadow: 0 0 6px rgba(255, 194, 51, 0.6);
   animation: pulse-dot 0.6s infinite alternate;
 }
 
 .act-dot.error {
-  background-color: #f85149;
-  box-shadow: 0 0 6px rgba(248, 81, 73, 0.6);
+  background-color: #ef4458;
+  box-shadow: 0 0 6px rgba(239, 68, 88, 0.6);
 }
 
 @keyframes pulse-dot {
@@ -653,3 +666,17 @@ input[type="range"].kiosk-slider-input {
     overflow: visible;
   }
 }
+
+/* ── Marchio ─────────────────────────────────────────────────────────── */
+.kiosk-header { position: relative; background-color: rgb(7 7 11 / 0.92); }
+.kiosk-header::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: -1px;
+  height: 2px;
+  background: var(--confetti);
+  opacity: 0.85;
+}
+.kiosk-brand-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.01em; }
+.btn-panic { font-family: var(--font-display); letter-spacing: 0.02em; }
+.card-title { font-family: var(--font-hud); letter-spacing: 0.12em; color: var(--accent-cyan); }
