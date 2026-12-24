@@ -56,7 +56,7 @@ async function api(path, opts = {}) {
     throw new Error(t("authRequired"));
   }
   if (!res.ok) {
-    const err = new Error(data.error || t("errorGeneric", { code: res.status }));
+    const err = new Error(apiErrorMessage(data, res.status));
     err.data = data;
     throw err;
   }
@@ -80,16 +80,43 @@ function showDashboard() {
 
 let statusTimer = null;
 
+// Stato: setTimeout concatenato (mai due richieste sovrapposte), fermo con la scheda nascosta.
+let statusPolling = false;
+
+function scheduleStatus(ms) {
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(statusTick, ms);
+}
+
+async function statusTick() {
+  statusTimer = null;
+  if (!statusPolling || document.hidden) return;
+  try {
+    await refreshStatus();
+  } catch {
+    /* rete assente: si riprova al prossimo giro */
+  }
+  if (statusPolling && !statusTimer) {
+    scheduleStatus(statusFastPoll ? STATUS_REFRESH_LOADING_MS : STATUS_REFRESH_MS);
+  }
+}
+
 function startStatusRefresh() {
   stopStatusRefresh();
+  statusPolling = true;
   statusFastPoll = false;
-  setStatusRefreshInterval(STATUS_REFRESH_MS);
+  scheduleStatus(STATUS_REFRESH_MS);
 }
 
 function stopStatusRefresh() {
-  if (statusTimer) clearInterval(statusTimer);
+  statusPolling = false;
+  clearTimeout(statusTimer);
   statusTimer = null;
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && statusPolling && !statusTimer) statusTick();
+});
 
 function setupLangSwitcher() {
   document.querySelectorAll(".lang-btn").forEach((btn) => {
@@ -230,8 +257,7 @@ function iconSvg(name, cls = "icon") {
 const TRASH_ICON = iconSvg("trash");
 
 function setStatusRefreshInterval(ms) {
-  if (statusTimer) clearInterval(statusTimer);
-  statusTimer = setInterval(refreshStatus, ms);
+  if (statusPolling) scheduleStatus(ms);
 }
 
 function renderSoundfontUi(soundfont, synth = null) {
@@ -465,7 +491,8 @@ async function refreshStatus() {
   document.getElementById("status-ip").textContent = formatStatusIp(s.network, s.ip || "—");
   document.getElementById("status-network").textContent = networkModeLabel(s.network_mode, s.network || {});
   renderNetworkSection(s);
-  refreshSavedWifi();
+  // reti salvate: ogni 30 s (e subito dopo ogni azione sul Wi-Fi), non a ogni giro di stato
+  if (Date.now() - lastSavedWifiRefresh > 30000) refreshSavedWifi();
   renderSoundfontUi(s.soundfont, s.synth);
   if (!volumeAdjusting) {
     const pct = Math.min(100, Math.max(0, Number(s.volume) || 0));
@@ -1739,7 +1766,10 @@ function showWifiForm(ssid, security = "") {
   });
 }
 
+let lastSavedWifiRefresh = 0;
+
 async function refreshSavedWifi() {
+  lastSavedWifiRefresh = Date.now();
   const container = document.getElementById("wifi-saved-list");
   if (!container) return;
   try {

@@ -6,6 +6,8 @@ Trasforma un Raspberry Pi in un expander MIDI headless con sintesi SoundFont, RT
 
 Il progetto nasce come supporto al sito [www.tabloza.live](https://www.tabloza.live) per la sua app karaoke **Tabloza Sing**.
 
+> **Novità 4.0.0** — nuova interfaccia con il design di Tabloza (barra laterale su PC, barra in basso su cellulare), spagnolo, compressione dell'uscita, controlli dalle app Tabloza, accesso più sicuro (limite ai tentativi, kiosk senza password solo sul display del Pi) e aggiornamenti dal pannello che non lasciano più il pannello spento.
+
 ---
 
 ### Cos'è Tabloza MidiExpander
@@ -27,7 +29,9 @@ Riceve note MIDI via **RTP-MIDI di rete** (compatibile con iOS, macOS e Windows)
 | **Uscita audio** | Selezione dispositivo (jack, USB, HDMI, Bluetooth ascolto) con volume in percentuale |
 | **RTP-MIDI** | Visibile in rete come `tabloza-me.local` (rtpmidid + Avahi) |
 | **MIDI USB** | Dongle/interfaccia USB‑MIDI sul Pi, routing automatico in parallelo alla rete |
-| **Pannello web** | UI responsive bilingue (IT/EN), sezioni espandibili |
+| **Pannello web** | UI responsive in italiano, inglese e spagnolo: barra laterale su PC, barra in basso su cellulare |
+| **Compressione** | Compressore + limiter sull'uscita (Spenta/Minima/Media/Massima, predefinita Spenta) contro i brani che «sparano» |
+| **Controllo dalle app Tabloza** | Da Tabloza Sing in Companion/onScreen: stato, volumi e compressione via WSS ([protocollo](docs/PROTOCOLLO-CONTROLLO-WSS.md)) |
 | **Upload SF2** | Drag-and-drop con barra di progresso (max 2 GB); attivazione manuale o automatica |
 | **Rete adattiva** | Ethernet, WiFi client, hotspot, link LAN diretto; UI che mostra solo le opzioni pertinenti |
 | **Link LAN diretto** | Cavo Pi ↔ computer senza router: DHCP automatico su `192.168.5.1` |
@@ -41,21 +45,21 @@ Riceve note MIDI via **RTP-MIDI di rete** (compatibile con iOS, macOS e Windows)
 
 Accesso: **http://tabloza-me.local** (o l’IP mostrato in Stato)
 
-La UI è **bilingue** (IT/EN): usa i pulsanti **IT** / **EN** in alto. La lingua scelta viene salvata nel browser.
+La UI è in **italiano, inglese e spagnolo**: lingua dal menu **⋯** in alto a destra (o dai pulsanti IT/EN/ES nella pagina di accesso), salvata nel browser.
 
-Grafica col marchio Tabloza (come lo Schermo evento di tabloza.live): nero «arena», verde acqua del MidiExpander, font Outfit / DM Sans / Chakra Petch inclusi nel dispositivo (funzionano anche offline, in hotspot).
+Grafica come il pannello animatore di [tabloza.live](https://www.tabloza.live): barra superiore con la striscia del marchio e lo stato del dispositivo, **barra laterale** su PC (richiudibile), **barra in basso** su cellulare, icone Phosphor, font Outfit / DM Sans / Chakra Petch inclusi nel dispositivo (funzionano anche offline, in hotspot). Ogni pagina ha il suo indirizzo (`#audio`, `#network`…).
 
-| Sezione | Cosa fa |
+**Accesso:** la password è quella **del MidiExpander** (predefinita `tabloza`), non quella dell'account Tabloza. Se la dimentichi: `sudo tabloza-reset-password` via SSH.
+
+| Pagina | Cosa fa |
 |---------|---------|
-| **Stato** | Indirizzo mDNS, IP per interfaccia, modalità rete, SF2, versione, **connessioni**, test suono/jack, **MIDI Reset**, **Stop note** |
-| **Volume uscita audio** | Slider **0–100%**, salvato automaticamente |
-| **Uscita audio** | Elenco dispositivi ALSA + Bluetooth (se accoppiato); cambio uscita con riavvio synth |
-| **Motore synth** | Preset buffer audio, polifonia, riverbero, chorus, caricamento dinamico |
-| **Impostazioni MIDI** | Modalità banchi, buffer RTP anti-jitter, SysEx automatico; mostra modalità attiva in runtime |
-| **Libreria SoundFont** | Lista, carica, elimina, upload `.sf2`, **Espelli SF2** (scarica da RAM) |
-| **Rete** | Badge modalità attiva; link LAN diretto, hotspot, WiFi client; **disattiva/attiva WiFi** |
-| **Diagnostica** | Metriche sistema (RAM, CPU, disco, temperatura), verifica aggiornamenti, **riavvio dispositivo**, console eventi |
-| **Sicurezza** | Cambio password (sezione collassabile) |
+| **Stato** | Indirizzo mDNS, IP per interfaccia, modalità rete, SF2, versione, attività (synth, SF2, MIDI in, audio out), **connessioni**, test suono/jack, **MIDI Reset**, **Stop note** |
+| **Audio** | Volume uscita **0–100%**, volume SoundFont, **compressione** (Spenta/Minima/Media/Massima), uscita ALSA/Bluetooth con riavvio synth |
+| **Synth** | Preset buffer audio, polifonia, caricamento dinamico, riverbero e chorus con parametri |
+| **MIDI** | Modalità banchi, SysEx automatico, buffer RTP anti-jitter, timestamp RTP; mostra la modalità attiva in runtime |
+| **SoundFont** | Lista, carica, imposta all'avvio, elimina, upload `.sf2`, **Espelli SF2** (scarica da RAM) |
+| **Rete** | Badge modalità attiva; WiFi client e reti salvate, hotspot, link LAN diretto; **disattiva/attiva WiFi** |
+| **Sistema** | Metriche (RAM, CPU, disco, temperatura), aggiornamenti, riavvio/spegnimento, cambio password, console eventi |
 
 ### Modalità di rete
 
@@ -113,7 +117,7 @@ Con buffer RTP disattivato ma SysEx auto attivo, il gateway resta acceso in **pa
 
 ### Impostazioni MIDI
 
-Sezione **Impostazioni MIDI** (collassabile). Salvate in `config.json` → sezione `midi`.
+Pagina **MIDI**. Salvate in `config.json` → sezione `midi`.
 
 | Parametro | Descrizione | Riavvio synth |
 |-----------|-------------|---------------|
@@ -137,7 +141,7 @@ Altri SysEx (tuning, GS DT1 ritmici, ecc.) vengono inoltrati normalmente a Fluid
 
 ### Motore synth (FluidSynth)
 
-Sezione **Motore synth** (collassabile). Le impostazioni sono salvate in `config.json` e persistono tra reboot.
+Pagina **Synth**. Le impostazioni sono salvate in `config.json` e persistono tra reboot.
 
 | Parametro | Descrizione | Riavvio synth |
 |-----------|-------------|---------------|
@@ -183,7 +187,7 @@ Su schede USB/HDMI il sample rate può passare automaticamente a 48 kHz.
 
 ### Diagnostica
 
-Sezione collassabile **Diagnostica** con aggiornamento automatico ogni ~2 s mentre è aperta:
+Scheda **Diagnostica** nella pagina **Sistema**, aggiornata ogni ~2 s mentre la pagina è aperta:
 
 | Blocco | Contenuto |
 |--------|-----------|
@@ -311,6 +315,7 @@ sudo journalctl -u tabloza-orchestrator -f
 
 ```bash
 sudo tabloza-test          # diagnostica completa
+sudo tabloza-reset-password  # password del pannello di nuovo «tabloza»
 sudo systemctl restart tabloza-web tabloza-orchestrator tabloza-wifi tabloza-lan rtpmidid
 ```
 

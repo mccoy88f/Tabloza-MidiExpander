@@ -24,11 +24,13 @@ class TestUxCheck(unittest.TestCase):
 
 
 class TestI18n(unittest.TestCase):
-    def test_same_keys_it_en(self):
-        it, en = _lang_keys("it"), _lang_keys("en")
+    def test_same_keys_it_en_es(self):
+        it = _lang_keys("it")
         self.assertGreater(len(it), 300)
-        self.assertEqual(sorted(it - en), [], "chiavi mancanti in en")
-        self.assertEqual(sorted(en - it), [], "chiavi mancanti in it")
+        for lang in ("en", "es"):
+            other = _lang_keys(lang)
+            self.assertEqual(sorted(it - other), [], f"chiavi mancanti in {lang}")
+            self.assertEqual(sorted(other - it), [], f"chiavi in più in {lang}")
 
     def test_html_keys_exist(self):
         it = _lang_keys("it")

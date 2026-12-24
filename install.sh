@@ -53,7 +53,7 @@ PI_MODEL=""
 if [[ -f /proc/device-tree/model ]]; then
     PI_MODEL="$(tr -d '\0' < /proc/device-tree/model)"
     log "Rilevato: ${PI_MODEL}"
-    if echo "$PI_MODEL" | grep -qi "Raspberry Pi 3"; then
+    if [[ "${PI_MODEL,,}" == *"raspberry pi 3"* ]]; then
         warn "Raspberry Pi 3: supporto limitato. Pi 4/5 consigliati per bassa latenza."
     fi
 fi
@@ -100,7 +100,7 @@ log "Installazione dipendenze..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq || warn "apt-get update fallito — proseguo con la cache locale"
 if ! apt-get install -y -qq \
-    fluidsynth fluid-soundfont-gm swh-plugins \
+    fluidsynth fluid-soundfont-gm \
     avahi-daemon avahi-utils \
     network-manager dnsmasq-base \
     python3 python3-flask python3-bcrypt python3-venv python3-pip \
@@ -111,7 +111,7 @@ if ! apt-get install -y -qq \
     apt-get -y -f install || true
     dpkg --configure -a || true
     apt-get install -y -qq \
-        fluidsynth fluid-soundfont-gm swh-plugins \
+        fluidsynth fluid-soundfont-gm \
         avahi-daemon avahi-utils \
         network-manager dnsmasq-base \
         python3 python3-flask python3-bcrypt python3-venv python3-pip \
@@ -127,6 +127,11 @@ if ! python3 -c "import encodings, flask, bcrypt" 2>/dev/null; then
     apt-get install --reinstall -y -qq python3 python3-minimal python3-flask python3-bcrypt || true
     python3 -c "import encodings" || die "Python ancora rotto (encodings). Da console: apt-get install --reinstall python3 python3-minimal && reboot"
 fi
+
+# Compressione dell'uscita (opzionale): plugin LADSPA SC4 + limiter. Senza, il pannello mostra
+# la compressione come non disponibile e FluidSynth suona diretto sulla scheda.
+apt-get install -y -qq swh-plugins 2>/dev/null \
+    || warn "swh-plugins non installato — compressione dell'uscita non disponibile"
 
 # Bluetooth ascolto opzionale (A2DP via Pulse/PipeWire)
 apt-get install -y -qq bluez pulseaudio-utils wireplumber 2>/dev/null \

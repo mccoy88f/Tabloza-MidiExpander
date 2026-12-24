@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tabloza MidiExpander — Flask web API and dashboard."""
 
+import json
 import os
 import re
 import shutil
@@ -8,6 +9,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from functools import wraps
 from pathlib import Path
@@ -126,10 +128,73 @@ def _disable_api_cache(response):
     return response
 
 
+# Messaggio d'errore (italiano) → codice tradotto dal pannello in it/en/es (i18n.js, chiavi err_<codice>).
+# I messaggi dinamici (output di nmcli, bluetoothctl…) restano senza codice e si mostrano così come sono.
+ERROR_CODES = {
+    'Operazione scaduta: riprova': 'timeout',
+    'Errore interno': 'internal',
+    'Non autenticato': 'auth_required',
+    'Password errata': 'wrong_password',
+    'Nuova password troppo corta (min 4 caratteri)': 'password_too_short',
+    'Password attuale errata': 'wrong_current_password',
+    'Nessun file selezionato': 'no_file',
+    'Il file deve essere uno ZIP (.zip)': 'zip_required',
+    'Orchestrator non attivo': 'orchestrator_down',
+    'Timeout lettura effetti FluidSynth': 'effects_timeout',
+    'Impossibile applicare impostazioni synth': 'synth_apply_failed',
+    'Impossibile riavviare rtpmidid': 'rtpmidid_restart_failed',
+    'Impossibile applicare impostazioni MIDI': 'midi_apply_failed',
+    'Orchestrator non raggiungibile': 'orchestrator_down',
+    'SoundFont non trovato': 'sf2_not_found',
+    'Nessun SoundFont da espellere': 'sf2_nothing_to_eject',
+    'Nessun file': 'no_file',
+    'Solo file .sf2': 'sf2_only',
+    'Nome file non valido': 'invalid_name',
+    'Nome non valido': 'invalid_name',
+    'Non trovato': 'not_found',
+    'Volume deve essere 0-100%': 'volume_range',
+    'Impossibile sincronizzare FluidSynth (orchestrator non attivo)': 'orchestrator_down',
+    'Parametro gain mancante': 'gain_missing',
+    'Impossibile applicare guadagno synth (orchestrator non attivo)': 'orchestrator_down',
+    'Dispositivo non valido': 'invalid_device',
+    "Dispositivo non trovato — aggiorna l'elenco": 'device_not_found',
+    'Indirizzo Bluetooth richiesto': 'bt_address_required',
+    'SSID o nome profilo richiesto': 'ssid_required',
+    'Nome profilo richiesto': 'ssid_required',
+    'Scan WiFi fallito — nmcli non disponibile?': 'wifi_scan_failed',
+    'SSID richiesto': 'ssid_required',
+    'SoundFont in caricamento — attendi qualche secondo': 'sf2_loading',
+    'FluidSynth non pronto — attendi qualche secondo': 'synth_not_ready',
+    'Reset MIDI fallito': 'midi_reset_failed',
+    'FluidSynth non ripartito — verifica log orchestrator': 'synth_restart_failed',
+    'Nessun SoundFont caricato — seleziona un file e premi Carica': 'sf2_none_loaded',
+}
+
+
+@app.after_request
+def _invalidate_status_on_change(response):
+    if request.method in ("POST", "PUT", "DELETE"):
+        invalidate_status_cache()
+    return response
+
+
+@app.after_request
+def _add_error_code(response):
+    if response.status_code < 400 or response.mimetype != "application/json":
+        return response
+    data = response.get_json(silent=True)
+    if isinstance(data, dict) and data.get("error") and not data.get("code"):
+        code = ERROR_CODES.get(data["error"])
+        if code:
+            data["code"] = code
+            response.set_data(json.dumps(data))
+    return response
+
+
 @app.errorhandler(413)
 def request_entity_too_large(_e):
     max_mb = SF2_MAX_UPLOAD_BYTES // (1024 * 1024)
-    return jsonify({"error": f"File troppo grande (max {max_mb} MB)"}), 413
+    return jsonify({"error": f"File troppo grande (max {max_mb} MB)", "code": "file_too_large", "max_mb": max_mb}), 413
 
 
 LOCAL_ADDRS = ("127.0.0.1", "::1")
@@ -166,7 +231,7 @@ def require_auth(f):
         if _is_local_request():
             session["authenticated"] = True
         if not session.get("authenticated"):
-            return jsonify({"error": "Non autenticato"}), 401
+            return jsonify({"error": "Non autenticato", "code": "auth_required"}), 401
         return f(*args, **kwargs)
     return decorated
 
@@ -334,9 +399,33 @@ def _orchestrator_running() -> bool:
         return False
 
 
+# Cache breve di /api/status: pannello, kiosk e telefoni interrogano ogni 2 s e ogni giro lancia
+# aconnect/amixer/nmcli. Qualunque richiesta che modifica (POST/DELETE) la svuota subito.
+STATUS_CACHE_TTL = 1.5
+_status_cache: dict = {"at": 0.0, "data": None}
+_status_cache_lock = threading.Lock()
+
+
+def invalidate_status_cache() -> None:
+    with _status_cache_lock:
+        _status_cache["data"] = None
+
+
 @app.route("/api/status")
 @require_auth
 def api_status():
+    with _status_cache_lock:
+        cached = _status_cache["data"]
+        if cached is not None and time.monotonic() - _status_cache["at"] < STATUS_CACHE_TTL:
+            return jsonify(cached)
+    data = _build_status()
+    with _status_cache_lock:
+        _status_cache["data"] = data
+        _status_cache["at"] = time.monotonic()
+    return jsonify(data)
+
+
+def _build_status() -> dict:
     config = load_config()
     midi = get_midi_status()
     sf_state = read_soundfont_state()
@@ -346,7 +435,7 @@ def api_status():
     midi_ready = midi.get("fluidsynth") is not None
     orchestrator_running = _orchestrator_running()
     starting = orchestrator_running and (not engine_running or not midi_ready)
-    return jsonify({
+    return {
         "ip": _get_ip(),
         "hostname": MDNS_NAME,
         "network": network,
@@ -380,7 +469,7 @@ def api_status():
         "synth_settings": synth_settings_for_api(config),
         "midi_settings": get_midi_settings_for_api(config),
         "version": get_version(),
-    })
+    }
 
 
 # --- System update ---

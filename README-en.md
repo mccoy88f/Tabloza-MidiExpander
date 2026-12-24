@@ -6,6 +6,8 @@ Turns a Raspberry Pi into a headless MIDI expander with SoundFont synthesis, RTP
 
 The project originated as support for [www.tabloza.live](https://www.tabloza.live) and its karaoke app **Tabloza Sing**.
 
+> **New in 4.0.0** — new interface with the Tabloza design (sidebar on desktop, bottom bar on phones), Spanish, output compression, controls from the Tabloza apps, safer sign-in (attempt limit, password-free kiosk only on the Pi's own display) and panel updates that no longer leave the panel offline.
+
 ---
 
 ### What is Tabloza MidiExpander
@@ -27,7 +29,9 @@ It receives MIDI over **network RTP-MIDI** (compatible with iOS, macOS, and Wind
 | **Audio output** | Device selection (jack, USB, HDMI, Bluetooth listening) with volume in percent |
 | **RTP-MIDI** | Discoverable as `tabloza-me.local` (rtpmidid + Avahi) |
 | **USB MIDI** | USB‑MIDI dongle/interface on the Pi, auto-routed in parallel with network MIDI |
-| **Web panel** | Responsive bilingual UI (IT/EN), collapsible sections |
+| **Web panel** | Responsive UI in Italian, English and Spanish: sidebar on desktop, bottom bar on phones |
+| **Compression** | Compressor + limiter on the output (Off/Low/Medium/High, default Off) for songs that blast |
+| **Control from Tabloza apps** | From Tabloza Sing in Companion/onScreen: status, volumes and compression over WSS ([protocol](docs/PROTOCOLLO-CONTROLLO-WSS.md)) |
 | **SF2 upload** | Drag-and-drop with progress bar (max 2 GB); manual or auto activation |
 | **Adaptive networking** | Ethernet, WiFi client, hotspot, direct LAN link; UI shows relevant controls only |
 | **Direct LAN link** | Pi ↔ computer cable without router: automatic DHCP at `192.168.5.1` |
@@ -41,21 +45,21 @@ It receives MIDI over **network RTP-MIDI** (compatible with iOS, macOS, and Wind
 
 Access: **http://tabloza-me.local** (or the IP shown in Status)
 
-The UI is **bilingual** (IT/EN): use the **IT** / **EN** buttons at the top. Language preference is saved in the browser.
+The UI is in **Italian, English and Spanish**: pick the language from the **⋯** menu at the top right (or the IT/EN/ES buttons on the sign-in page); it is saved in the browser.
 
-The look follows the Tabloza brand (same as the tabloza.live event screen): "arena" black, the MidiExpander teal, Outfit / DM Sans / Chakra Petch fonts bundled on the device (they work offline too, in hotspot mode).
+The look follows the host panel of [tabloza.live](https://www.tabloza.live): top bar with the brand strip and device status, **sidebar** on desktop (collapsible), **bottom bar** on phones, Phosphor icons, Outfit / DM Sans / Chakra Petch fonts bundled on the device (they work offline too, in hotspot mode). Every page has its own address (`#audio`, `#network`…).
 
-| Section | Purpose |
+**Sign-in:** the password is **the MidiExpander's own** (default `tabloza`), not your Tabloza account password. If you forget it: `sudo tabloza-reset-password` over SSH.
+
+| Page | Purpose |
 |---------|---------|
-| **Status** | mDNS address, per-interface IP, network mode, SF2, version, **connections**, sound/jack test, **MIDI Reset**, **Stop notes** |
-| **Audio output volume** | **0–100%** slider, auto-saved |
-| **Audio output** | ALSA + Bluetooth device list (when paired); switch output with synth restart |
-| **Synth engine** | Audio buffer preset, polyphony, reverb, chorus, dynamic loading |
-| **MIDI settings** | Bank mode, RTP anti-jitter buffer, automatic SysEx; shows active runtime mode |
-| **SoundFont Library** | List, load, delete, upload `.sf2`, **Eject SF2** (unload from RAM) |
-| **Network** | Active mode badge; direct LAN, hotspot, WiFi client; **disable/enable Wi‑Fi** |
-| **Diagnostics** | System metrics (RAM, CPU, disk, temperature), update check, **device reboot**, event console |
-| **Security** | Change password (collapsible section) |
+| **Status** | mDNS address, per-interface IP, network mode, SF2, version, activity (synth, SF2, MIDI in, audio out), **connections**, sound/jack test, **MIDI Reset**, **Stop notes** |
+| **Audio** | Output volume **0–100%**, SoundFont volume, **compression** (Off/Low/Medium/High), ALSA/Bluetooth output with synth restart |
+| **Synth** | Audio buffer preset, polyphony, dynamic loading, reverb and chorus with parameters |
+| **MIDI** | Bank mode, automatic SysEx, RTP anti-jitter buffer, RTP timestamps; shows the active runtime mode |
+| **SoundFont** | List, load, set as startup, delete, upload `.sf2`, **Eject SF2** (unload from RAM) |
+| **Network** | Active mode badge; Wi‑Fi client and saved networks, hotspot, direct LAN; **disable/enable Wi‑Fi** |
+| **System** | Metrics (RAM, CPU, disk, temperature), updates, reboot/shutdown, password change, event console |
 
 ### Network modes
 
@@ -105,7 +109,7 @@ With RTP buffer off but SysEx auto on, the gateway stays up in **passthrough** (
 
 ### MIDI settings
 
-**MIDI settings** section (collapsible). Stored in `config.json` → `midi` section.
+**MIDI** page. Stored in `config.json` → `midi` section.
 
 | Setting | Description | Synth restart |
 |---------|-------------|---------------|
@@ -129,7 +133,7 @@ Other SysEx (tuning, GS DT1 rhythm parts, etc.) are forwarded normally to FluidS
 
 ### Synth engine (FluidSynth)
 
-**Synth engine** section (collapsible). Settings are stored in `config.json` and persist across reboots.
+**Synth** page. Settings are stored in `config.json` and persist across reboots.
 
 | Setting | Description | Synth restart |
 |---------|-------------|---------------|
@@ -175,7 +179,7 @@ USB/HDMI cards may automatically use a 48 kHz sample rate.
 
 ### Diagnostics
 
-Collapsible **Diagnostics** section, auto-refreshed every ~2 s while open:
+**Diagnostics** card on the **System** page, auto-refreshed every ~2 s while the page is open:
 
 | Block | Content |
 |-------|---------|
@@ -293,6 +297,7 @@ sudo journalctl -u tabloza-orchestrator -f
 
 ```bash
 sudo tabloza-test          # full diagnostics
+sudo tabloza-reset-password  # panel password back to "tabloza"
 sudo systemctl restart tabloza-web tabloza-orchestrator tabloza-wifi tabloza-lan rtpmidid
 ```
 

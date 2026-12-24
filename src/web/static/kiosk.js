@@ -53,7 +53,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     const data = await res.json().catch(() => null);
     if (!res.ok) {
-      const err = new Error((data && data.error) || t("errorGeneric", { code: res.status }));
+      const err = new Error(apiErrorMessage(data, res.status));
       err.status = res.status;
       throw err;
     }

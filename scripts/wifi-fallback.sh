@@ -19,7 +19,7 @@ log() { logger -t tabloza-wifi "$*"; echo "[tabloza-wifi] $*"; }
 
 ensure_wifi_radio() {
     nmcli radio wifi on >/dev/null 2>&1 || true
-    for i in $(seq 1 30); do
+    for _ in $(seq 1 30); do
         local state
         state=$(nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null \
             | grep "^wlan0:wifi:" | cut -d: -f3 || true)
@@ -64,8 +64,9 @@ start_hotspot() {
         fi
     fi
 
-    if nmcli -t -f NAME connection show --active 2>/dev/null | grep -q "^${HOTSPOT_CONN}$" \
-        || nmcli -t -f DEVICE,STATE device status 2>/dev/null | grep -q '^wlan0:connected'; then
+    # grep senza -q: legge tutto l'input, così con pipefail nmcli non riceve SIGPIPE (falso negativo)
+    if nmcli -t -f NAME connection show --active 2>/dev/null | grep "^${HOTSPOT_CONN}$" >/dev/null \
+        || nmcli -t -f DEVICE,STATE device status 2>/dev/null | grep '^wlan0:connected' >/dev/null; then
         log "Hotspot attivo (SSID ${HOTSPOT_SSID}, password ${HOTSPOT_PASSWORD})."
         return 0
     fi
@@ -100,7 +101,7 @@ if [[ -n "$PROFILES" ]]; then
         UP_PID=$!
         ELAPSED=0
         while kill -0 "$UP_PID" 2>/dev/null && [[ $ELAPSED -lt $TIMEOUT ]]; do
-            if nmcli -t -f DEVICE,STATE device 2>/dev/null | grep -q '^wlan0:connected'; then
+            if nmcli -t -f DEVICE,STATE device 2>/dev/null | grep '^wlan0:connected' >/dev/null; then
                 wait "$UP_PID" 2>/dev/null || true
                 log "Connesso a: ${profile}"
                 tabloza_claim_wifi_profile || true

@@ -70,6 +70,26 @@ class TestWebAuth(unittest.TestCase):
         res = self.client.get("/api/soundfonts", environ_base=LOCAL)
         self.assertEqual(res.status_code, 200)
 
+    def test_error_responses_carry_translatable_code(self):
+        res = self.client.get("/api/soundfonts", environ_base=REMOTE)
+        self.assertEqual(res.get_json()["code"], "auth_required")
+        res = self.client.post("/api/volume", json={"volume": 500}, environ_base=LOCAL)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.get_json()["code"], "volume_range")
+
+    def test_status_cache_and_invalidation(self):
+        from unittest.mock import patch
+
+        self.web.invalidate_status_cache()
+        with patch.object(self.web, "_build_status", return_value={"ok": 1}) as build:
+            self.client.get("/api/status", environ_base=LOCAL)
+            self.client.get("/api/status", environ_base=LOCAL)
+            self.assertEqual(build.call_count, 1)  # secondo giro dalla cache
+            self.client.post("/api/volume", json={"volume": 500}, environ_base=LOCAL)
+            self.client.get("/api/status", environ_base=LOCAL)
+            self.assertEqual(build.call_count, 2)  # una modifica svuota la cache
+        self.web.invalidate_status_cache()
+
     def test_pages_get_version_in_asset_urls(self):
         from tabloza_common import get_version
 

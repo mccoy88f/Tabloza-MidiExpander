@@ -52,6 +52,12 @@ rm -f /usr/local/bin/tabloza-network-common.sh
 rm -f /usr/local/bin/tabloza-test
 rm -f /usr/local/bin/tabloza-uninstall
 rm -f /usr/local/bin/tabloza-update
+rm -f /usr/local/bin/tabloza-reset-password
+rm -rf /etc/systemd/system/tabloza-web.service.d /etc/systemd/system/tabloza-orchestrator.service.d
+rm -f /etc/alsa/conf.d/60-tabloza-compressor.conf /etc/alsa/conf.d/60-tabloza-limiter.conf
+# install.sh blocca il FluidSynth di sistema di Debian (unità utente): lo si ripristina
+systemctl --global unmask fluidsynth.service 2>/dev/null || true
+systemctl unmask fluidsynth.service 2>/dev/null || true
 
 log "Rimozione configurazioni..."
 rm -f /etc/avahi/services/tabloza-web.service
