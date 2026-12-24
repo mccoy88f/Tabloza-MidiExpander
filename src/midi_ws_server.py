@@ -306,7 +306,11 @@ async def _run_server(port: int) -> None:
             port,
             JZZ_OUTPUT_NAME,
         )
-        await asyncio.Future()
+        # Non `await asyncio.Future()`: il SIGTERM imposta solo _stop e il
+        # server non terminava mai (systemd attendeva 90 s e poi SIGKILL,
+        # rallentando aggiornamenti e riavvii).
+        while not _stop.is_set():
+            await asyncio.sleep(0.5)
 
 
 def _run_loop(port: int) -> None:

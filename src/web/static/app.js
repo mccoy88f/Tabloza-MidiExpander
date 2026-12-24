@@ -474,7 +474,10 @@ async function refreshStatus() {
   }
 }
 
-async function pollAfterUpdate(maxAttempts = 40) {
+// expectedVersion: l'aggiornamento online gira in background e il vecchio
+// pannello risponde ancora per un po' — si considera concluso solo quando
+// /api/version riporta la nuova versione (install.sh può durare minuti).
+async function pollAfterUpdate(maxAttempts = 40, expectedVersion = null) {
   const msg = document.getElementById("update-msg");
   msg.textContent = t("updateReconnecting");
   msg.className = "msg";
@@ -485,6 +488,7 @@ async function pollAfterUpdate(maxAttempts = 40) {
       const res = await fetch(`${API}/api/version`, { credentials: "same-origin" });
       if (!res.ok) continue;
       const data = await res.json();
+      if (expectedVersion && data.version !== expectedVersion) continue;
       msg.textContent = t("updateDone", { version: data.version || "?" });
       msg.classList.add("ok");
       setTimeout(() => window.location.reload(), 1500);
@@ -527,11 +531,7 @@ document.getElementById("btn-check-update")?.addEventListener("click", async () 
       });
     } catch (err) {
       clearTimeout(timeout);
-      if (err.name === "AbortError") {
-        await pollAfterUpdate();
-        return;
-      }
-      await pollAfterUpdate();
+      await pollAfterUpdate(300, check.remote_version);
       return;
     }
     clearTimeout(timeout);
@@ -549,7 +549,7 @@ document.getElementById("btn-check-update")?.addEventListener("click", async () 
       throw new Error(data.error || t("updateFailed"));
     }
     if (data.applied) {
-      await pollAfterUpdate();
+      await pollAfterUpdate(300, data.remote_version || check.remote_version);
       return;
     }
     msg.textContent = t("updateUpToDate", { version: data.current_version });

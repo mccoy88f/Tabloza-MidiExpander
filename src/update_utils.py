@@ -12,7 +12,18 @@ INSTALL_DIR = Path(os.environ.get("TABLOZA_INSTALL_DIR", "/opt/tabloza"))
 UPDATE_STATUS_FILE = Path(os.environ.get("TABLOZA_UPDATE_STATUS", "/run/tabloza/update_status.json"))
 UPDATE_SCRIPT = Path("/usr/local/bin/tabloza-update")
 FETCH_TIMEOUT = 30
-APPLY_TIMEOUT = 600
+UPDATE_UNIT = "tabloza-update"
+
+
+def _update_unit_active() -> bool:
+    try:
+        return subprocess.run(
+            ["systemctl", "is-active", "--quiet", UPDATE_UNIT],
+            timeout=5,
+            check=False,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 # Servizi da riavviare dopo un aggiornamento manuale da ZIP (stesso elenco di
 # `sudo systemctl restart …` documentato in README → Comandi utili).
@@ -121,8 +132,9 @@ def check_for_update(fetch: bool = True) -> dict:
 
 def apply_update_if_needed() -> dict:
     """Fetch GitHub; run tabloza-update only when origin/main is ahead."""
-    status = read_update_status()
-    if status.get("state") == "updating":
+    # Lo stato "updating" nel file può restare orfano se lo script fallisce
+    # prima di riavviare il pannello: fa fede l'unità systemd.
+    if _update_unit_active():
         return {"ok": False, "error": "Aggiornamento già in corso", "busy": True}
 
     check = check_for_update(fetch=True)
@@ -148,32 +160,44 @@ def apply_update_if_needed() -> dict:
         "remote_version": check["remote_version"],
     })
 
+    # tabloza-update → install.sh esegue `systemctl stop tabloza-web`: se lo
+    # script girasse come figlio di questo processo verrebbe ucciso insieme al
+    # cgroup del servizio, lasciando il pannello spento e l'installazione a metà.
+    # systemd-run lo avvia in un'unità transitoria indipendente.
     try:
         proc = subprocess.run(
-            [str(UPDATE_SCRIPT)],
+            [
+                "systemd-run",
+                f"--unit={UPDATE_UNIT}",
+                "--collect",
+                "--quiet",
+                "--description=Tabloza MidiExpander — aggiornamento software",
+                str(UPDATE_SCRIPT),
+            ],
             capture_output=True,
             text=True,
-            timeout=APPLY_TIMEOUT,
+            timeout=30,
             check=False,
         )
-    except subprocess.TimeoutExpired:
-        _write_status({"state": "error", "error": "Timeout aggiornamento"})
-        return {"ok": False, "error": "Timeout aggiornamento (>10 min)"}
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        _write_status({"state": "error", "error": f"Avvio aggiornamento fallito: {exc}"})
+        return {"ok": False, "error": f"Avvio aggiornamento fallito: {exc}", "applied": False}
 
     if proc.returncode != 0:
         err = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
         _write_status({"state": "error", "error": err[:500]})
         return {"ok": False, "error": err[:500], "applied": False}
 
-    after = check_for_update(fetch=False)
+    # L'aggiornamento prosegue in background e riavvierà questo servizio:
+    # il frontend attende che /api/version riporti la nuova versione.
     result = {
         "ok": True,
         "applied": True,
-        "up_to_date": True,
-        **after,
+        "started": True,
+        **check,
         "previous_version": check["current_version"],
     }
-    _write_status({"state": "updated", **result})
+    _write_status({"state": "updating", **result})
     return result
 
 
@@ -214,8 +238,7 @@ def apply_manual_zip_update(zip_path: Path) -> dict:
     Non reinstalla dipendenze di sistema (apt/pip): per quelle serve comunque
     un aggiornamento online in futuro.
     """
-    status = read_update_status()
-    if status.get("state") == "updating":
+    if _update_unit_active():
         return {"ok": False, "error": "Aggiornamento già in corso", "busy": True}
 
     if not zipfile.is_zipfile(zip_path):
@@ -269,7 +292,7 @@ def apply_manual_zip_update(zip_path: Path) -> dict:
 
     try:
         subprocess.Popen(
-            ["systemctl", "restart", *MANUAL_UPDATE_SERVICES],
+            ["systemctl", "restart", "--no-block", *MANUAL_UPDATE_SERVICES],
             start_new_session=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

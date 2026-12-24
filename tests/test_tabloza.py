@@ -1284,11 +1284,12 @@ class TestUpdateUtils(unittest.TestCase):
             MagicMock(returncode=0, stdout="1.0.0\n"),
             MagicMock(returncode=0, stdout="1.0.0\n"),
         ]
+        mock_run.return_value = MagicMock(returncode=3)  # unità update non attiva
         result = self.uu.apply_update_if_needed()
         self.assertTrue(result["ok"])
         self.assertFalse(result["applied"])
         self.assertTrue(result["up_to_date"])
-        mock_run.assert_not_called()
+        self.assertFalse(any(c.args[0][0] == "systemd-run" for c in mock_run.call_args_list))
 
     @patch("update_utils.subprocess.run")
     @patch("update_utils._run_git")
@@ -1312,18 +1313,30 @@ class TestUpdateUtils(unittest.TestCase):
             return MagicMock(returncode=0, stdout="")
 
         mock_git.side_effect = git_side_effect
-        mock_run.return_value = MagicMock(returncode=0, stdout="", stderr="")
+        mock_run.side_effect = lambda cmd, **k: MagicMock(
+            returncode=3 if cmd[0] == "systemctl" else 0, stdout="", stderr=""
+        )
 
         result = self.uu.apply_update_if_needed()
 
         self.assertTrue(result["applied"])
-        mock_run.assert_called_once_with(
-            [str(script)],
-            capture_output=True,
-            text=True,
-            timeout=self.uu.APPLY_TIMEOUT,
-            check=False,
-        )
+        self.assertTrue(result["started"])
+        self.assertEqual(result["remote_version"], "1.1.0")
+        # Lo script deve girare in un'unità systemd separata: install.sh ferma
+        # tabloza-web e, da processo figlio, verrebbe ucciso a metà.
+        launch = [c for c in mock_run.call_args_list if c.args[0][0] == "systemd-run"]
+        self.assertEqual(len(launch), 1)
+        cmd = launch[0].args[0]
+        self.assertIn(f"--unit={self.uu.UPDATE_UNIT}", cmd)
+        self.assertEqual(cmd[-1], str(script))
+
+    @patch("update_utils.subprocess.run")
+    def test_apply_busy_when_update_unit_active(self, mock_run):
+        mock_run.return_value = MagicMock(returncode=0)
+        result = self.uu.apply_update_if_needed()
+        self.assertTrue(result["busy"])
+        mock_run.assert_called_once()
+        self.assertEqual(mock_run.call_args.args[0][:2], ["systemctl", "is-active"])
 
     @patch("update_utils._run_git")
     def test_check_for_update_flags_network_error(self, mock_git):
@@ -1360,6 +1373,9 @@ class TestManualZipUpdate(unittest.TestCase):
         self.status = Path(self.tmp.name) / "update_status.json"
         self.uu.INSTALL_DIR = self.install
         self.uu.UPDATE_STATUS_FILE = self.status
+        unit_patch = patch("update_utils._update_unit_active", return_value=False)
+        unit_patch.start()
+        self.addCleanup(unit_patch.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
