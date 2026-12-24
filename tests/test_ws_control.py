@@ -74,6 +74,7 @@ class TestCompressor(unittest.TestCase):
         for level in ("min", "medium", "max"):
             self.assertIn(f"pcm.tabloza_comp_{level} {{", text)
         self.assertIn('slave.pcm "plughw:1,0"', text)
+        self.assertIn("type plug\n        slave.pcm", text)  # conversione float → scheda
         self.assertIn("controls [ 0.5 15 250 -6 2 3 2 ]", text)  # min
         self.assertIn("controls [ 0 -1 0.1 ]", text)  # limiter
 

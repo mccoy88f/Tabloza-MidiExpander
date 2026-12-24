@@ -67,7 +67,12 @@ def render_alsa_config(slave_device: str) -> str:
             "}",
             f"pcm.{name}_chain {{",
             "    type ladspa",
-            f'    slave.pcm "{slave_device}"',
+            # LADSPA lavora in float: lo stadio plug converte verso il formato della scheda
+            # (con hw:N,0 diretto ALSA risponde "Slave PCM not usable").
+            "    slave.pcm {",
+            "        type plug",
+            f'        slave.pcm "{slave_device}"',
+            "    }",
             f'    path "{LADSPA_DIR}"',
             "    playback_plugins [",
             f"        {{ label sc4 input {{ controls [ {_fmt(sc4)} ] }} }}",
