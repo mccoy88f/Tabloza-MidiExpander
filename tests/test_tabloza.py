@@ -1604,3 +1604,35 @@ class TestUsbMidi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAudioDeviceStale(unittest.TestCase):
+    """Scheda USB ricollegata: FluidSynth resta su un /dev/snd cancellato."""
+
+    def _fake_proc(self, targets):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        fd_dir = Path(tmp.name) / "fd"
+        fd_dir.mkdir()
+        for i, target in enumerate(targets):
+            (fd_dir / str(i)).symlink_to(target)
+        return fd_dir
+
+    def _check(self, targets):
+        import midi_orchestrator as mo
+
+        fd_dir = self._fake_proc(targets)
+        real_path = mo.Path
+        with patch.object(mo, "Path", side_effect=lambda p: fd_dir if p.endswith("/fd") else real_path(p)):
+            return mo.audio_device_stale(1234)
+
+    def test_deleted_pcm_is_stale(self):
+        self.assertTrue(self._check(["/dev/snd/seq", "/dev/snd/pcmC1D0p (deleted)"]))
+
+    def test_live_pcm_is_fine(self):
+        self.assertFalse(self._check(["/dev/snd/seq", "/dev/snd/pcmC1D0p", "pipe:[1]"]))
+
+    def test_no_pid(self):
+        import midi_orchestrator as mo
+
+        self.assertFalse(mo.audio_device_stale(None))

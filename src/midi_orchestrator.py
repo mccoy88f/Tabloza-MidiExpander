@@ -803,6 +803,40 @@ def _reconcile_loaded_soundfont():
     log_event("orchestrator", f"SF2 non in memoria: {detail}", "error")
 
 
+def audio_device_stale(pid: int | None) -> bool:
+    """True se il processo tiene aperta un'uscita ALSA che non esiste più.
+
+    Succede quando la scheda USB si scollega e si ricollega (cavo, calo di
+    corrente): il kernel crea un nuovo /dev/snd/pcmC*D*p e FluidSynth resta
+    attaccato a quello vecchio, muto, senza uscire.
+    """
+    if not pid:
+        return False
+    fd_dir = Path(f"/proc/{pid}/fd")
+    try:
+        entries = list(fd_dir.iterdir())
+    except OSError:
+        return False
+    for entry in entries:
+        try:
+            target = os.readlink(entry)
+        except OSError:
+            continue
+        if target.startswith("/dev/snd/pcm") and target.endswith(" (deleted)"):
+            return True
+    return False
+
+
+def _restart_if_audio_device_stale() -> None:
+    if not fluidsynth_proc or not audio_device_stale(fluidsynth_proc.pid):
+        return
+    msg = "Scheda audio ricollegata — riavvio FluidSynth sulla nuova uscita"
+    log.warning(msg)
+    log_event("orchestrator", msg, "error")
+    if start_fluidsynth(load_config()):
+        schedule_startup_soundfont()
+
+
 def main():
     signal.signal(signal.SIGHUP, handle_sighup)
     signal.signal(signal.SIGUSR1, handle_sigusr1)
@@ -834,6 +868,7 @@ def main():
             if start_fluidsynth(load_config()):
                 schedule_startup_soundfont()
         else:
+            _restart_if_audio_device_stale()
             route_rtpmidi_to_fluidsynth()
             _check_soundfont_load_watchdog()
             _reconcile_loaded_soundfont()
