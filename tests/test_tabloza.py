@@ -1636,3 +1636,39 @@ class TestAudioDeviceStale(unittest.TestCase):
         import midi_orchestrator as mo
 
         self.assertFalse(mo.audio_device_stale(None))
+
+
+class TestGatewaysRebind(unittest.TestCase):
+    """Dopo un riavvio di FluidSynth anche il gateway WSS (Tabloza Sing) va riagganciato."""
+
+    def setUp(self):
+        import midi_orchestrator as mo
+
+        self.mo = mo
+        self._saved = (mo.fluidsynth_proc, mo.gateways_bound_pid)
+        proc = MagicMock(pid=4242)
+        proc.poll.return_value = None
+        mo.fluidsynth_proc = proc
+        mo.gateways_bound_pid = 1111
+
+    def tearDown(self):
+        self.mo.fluidsynth_proc, self.mo.gateways_bound_pid = self._saved
+
+    def test_new_fluidsynth_rebinds_both_gateways_once(self):
+        mo = self.mo
+        with patch.object(mo, "find_fluidsynth_input", return_value={"address": "130:0"}), \
+             patch.object(mo, "reconnect_jitter_buffer_output", return_value=True) as rtp, \
+             patch.object(mo, "reconnect_ws_gateway_output", return_value=True) as ws:
+            mo._bind_gateways_to_fluidsynth()
+            mo._bind_gateways_to_fluidsynth()  # stesso pid: niente di nuovo
+        self.assertEqual(rtp.call_count, 1)
+        self.assertEqual(ws.call_count, 1)
+        self.assertEqual(mo.gateways_bound_pid, 4242)
+
+    def test_waits_for_fluidsynth_port(self):
+        mo = self.mo
+        with patch.object(mo, "find_fluidsynth_input", return_value=None), \
+             patch.object(mo, "reconnect_ws_gateway_output") as ws:
+            mo._bind_gateways_to_fluidsynth()
+        ws.assert_not_called()
+        self.assertEqual(mo.gateways_bound_pid, 1111)

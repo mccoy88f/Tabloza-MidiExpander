@@ -60,7 +60,7 @@ from midi_jitter_buffer import (
     reconnect_jitter_buffer_output,
     stop_jitter_buffer,
 )
-from midi_ws_buffer import ensure_ws_midi_gateway, stop_ws_midi_gateway
+from midi_ws_buffer import ensure_ws_midi_gateway, reconnect_ws_gateway_output, stop_ws_midi_gateway
 from midi_sysex_mode import reset_runtime_bank_select
 from soundfont_config import startup_soundfont_name
 from synth_config import merge_fluidsynth_config, fluidsynth_startup_options
@@ -89,6 +89,8 @@ fluidsynth_log_fd = None
 shutdown = False
 reload_fluidsynth_pending = False
 fluidsynth_restart_after = 0.0
+# pid del FluidSynth a cui sono agganciate le uscite dei gateway (RTP/USB e WSS)
+gateways_bound_pid: int | None = None
 midi_monitor_proc: subprocess.Popen | None = None
 midi_monitor_thread: threading.Thread | None = None
 midi_monitor_stop = threading.Event()
@@ -560,6 +562,27 @@ def schedule_startup_soundfont():
     threading.Thread(target=_load_soundfont_async, daemon=True).start()
 
 
+def _bind_gateways_to_fluidsynth(*, force: bool = False) -> None:
+    """Aggancia le uscite dei due gateway al FluidSynth attuale.
+
+    Ogni riavvio di FluidSynth crea un nuovo client ALSA e le vecchie connessioni spariscono.
+    Il gateway WSS (Tabloza Sing) resta attivo con gli stessi parametri, quindi
+    ensure_ws_midi_gateway non lo ricrea: va riagganciato a mano, come quello RTP/USB.
+    """
+    global gateways_bound_pid
+    proc = fluidsynth_proc
+    if not proc or proc.poll() is not None:
+        return
+    if not force and proc.pid == gateways_bound_pid:
+        return
+    if not find_fluidsynth_input():
+        return
+    ok_rtp = reconnect_jitter_buffer_output()
+    ok_ws = reconnect_ws_gateway_output()
+    gateways_bound_pid = proc.pid
+    log.info("Gateway agganciati a FluidSynth (pid %s): RTP/USB=%s, WSS=%s", proc.pid, ok_rtp, ok_ws)
+
+
 def start_fluidsynth(config: dict) -> bool:
     global fluidsynth_proc, fluidsynth_restart_after
     from audio_utils import apply_audio_fallback_if_needed
@@ -616,7 +639,7 @@ def start_fluidsynth(config: dict) -> bool:
     )
     _apply_midi_jitter_buffer(config)
     _apply_ws_midi_gateway(config)
-    reconnect_jitter_buffer_output()
+    _bind_gateways_to_fluidsynth(force=True)
     refresh_midi_routes()
     apply_volume(config)
     ok, detail = apply_runtime_synth_settings(config.get("fluidsynth", {}))
@@ -662,7 +685,7 @@ def _apply_midi_settings():
     config = load_config()
     _apply_midi_jitter_buffer(config)
     _apply_ws_midi_gateway(config)
-    reconnect_jitter_buffer_output()
+    _bind_gateways_to_fluidsynth(force=True)
     refresh_midi_routes()
     log.info("Impostazioni MIDI applicate (buffer=%s, bank=%s)",
              get_jitter_buffer_ms(config), get_midi_bank_select(config))
@@ -869,6 +892,7 @@ def main():
                 schedule_startup_soundfont()
         else:
             _restart_if_audio_device_stale()
+            _bind_gateways_to_fluidsynth()
             route_rtpmidi_to_fluidsynth()
             _check_soundfont_load_watchdog()
             _reconcile_loaded_soundfont()
