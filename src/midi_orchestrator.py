@@ -178,7 +178,11 @@ def build_fluidsynth_cmd(config: dict) -> list[str]:
         if sink:
             cmd.extend(["-o", f"audio.pulseaudio.device={sink}"])
     else:
+        from audio_compressor import output_device_for
+
         audio_dev = resolve_audio_device(raw_device)
+        # Compressione attiva → PCM con SC4 + limiter davanti alla scheda (predefinito: spenta).
+        audio_dev = output_device_for(fs_cfg.get("compression"), audio_dev)
         cmd.extend(["-o", f"audio.alsa.device={audio_dev}"])
 
     cmd.extend([

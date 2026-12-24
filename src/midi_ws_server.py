@@ -84,13 +84,20 @@ def _lyrics_latency_ms() -> dict:
 
 def _info_payload() -> str:
     latency = _lyrics_latency_ms()
-    return json.dumps({
-        "info": {
-            "inputs": [],
-            "outputs": [JZZ_OUTPUT_NAME],
-            **latency,
-        }
-    })
+    info = {
+        "inputs": [],
+        "outputs": [JZZ_OUTPUT_NAME],
+        **latency,
+    }
+    try:
+        from ws_control import capability
+
+        # Annuncia il protocollo di controllo (docs/PROTOCOLLO-CONTROLLO-WSS.md): senza
+        # questa chiave il sito nasconde i controlli.
+        info["tabloza"] = capability()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("Capacità di controllo non annunciata: %s", exc)
+    return json.dumps({"info": info})
 
 
 def _init_midi_out() -> bool:
@@ -147,6 +154,10 @@ def _handle_message(raw: str) -> None:
         data = json.loads(raw)
     except json.JSONDecodeError:
         return
+    _handle_midi_data(data)
+
+
+def _handle_midi_data(data) -> None:
     if not isinstance(data, dict):
         return
     if data.get("id") != JZZ_OUTPUT_NAME:
@@ -157,6 +168,33 @@ def _handle_message(raw: str) -> None:
     payload = midi.get("midi")
     if isinstance(payload, list):
         _send_midi_bytes(payload)
+
+
+def _is_control(data) -> bool:
+    from ws_control import is_control_message
+
+    return is_control_message(data)
+
+
+async def _handle_control_message(websocket, data: dict) -> None:
+    """Controllo (volume, gain, compressione): comandi bloccanti fuori dal loop asyncio."""
+    from ws_control import handle_control
+
+    loop = asyncio.get_running_loop()
+    reply, broadcast = await loop.run_in_executor(None, handle_control, data)
+    payload = json.dumps(reply)
+    await websocket.send(payload)
+    if broadcast:
+        status_only = dict(reply["tabloza"])
+        status_only.pop("req", None)
+        others = json.dumps({"tabloza": status_only})
+        for client in list(_clients):
+            if client is websocket:
+                continue
+            try:
+                await client.send(others)
+            except Exception:  # noqa: BLE001 - client già chiuso
+                pass
 
 
 async def _client_handler(websocket) -> None:
@@ -172,7 +210,14 @@ async def _client_handler(websocket) -> None:
                     message = message.decode("utf-8")
                 except UnicodeDecodeError:
                     continue
-            _handle_message(message)
+            try:
+                data = json.loads(message)
+            except json.JSONDecodeError:
+                continue
+            if _is_control(data):
+                await _handle_control_message(websocket, data)
+            else:
+                _handle_midi_data(data)
     except Exception as exc:
         log.debug("Client WSS disconnesso: %s", exc)
     finally:

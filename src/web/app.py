@@ -793,6 +793,23 @@ def api_synth_gain():
     return jsonify({"ok": True, "gain": gain})
 
 
+@app.route("/api/audio/compression", methods=["POST"])
+@require_auth
+def api_audio_compression():
+    """Compressione dell'uscita: off | min | medium | max (stessa logica del canale WSS)."""
+    from ws_control import ControlError, _apply_compression
+
+    data = request.get_json(silent=True) or {}
+    level = data.get("level")
+    try:
+        _apply_compression(level)
+    except ControlError as exc:
+        status = {"bad_request": 400, "busy_playing": 409, "unavailable": 503}.get(exc.code, 500)
+        return jsonify({"error": exc.message, "code": exc.code}), status
+    log_event("web", f"Compressione → {level}")
+    return jsonify({"ok": True, "compression": level})
+
+
 # --- Audio output ---
 
 @app.route("/api/audio/devices")

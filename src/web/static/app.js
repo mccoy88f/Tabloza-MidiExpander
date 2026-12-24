@@ -448,6 +448,7 @@ async function refreshStatus() {
     document.getElementById("sf2-gain-slider").value = sliderVal;
     document.getElementById("sf2-gain-value").textContent = formatSf2Gain(sliderVal / 100);
   }
+  renderCompression(s.synth_settings);
   renderMidiInputs(s.midi);
   renderActivity(s.activity, s.midi, s.synth, s.soundfont);
   if (s.synth_settings) {
@@ -1117,6 +1118,43 @@ if (sf2GainSlider) {
       await api("/api/synth-gain", { method: "POST", body: JSON.stringify({ gain }) });
     } finally {
       sf2GainAdjusting = false;
+    }
+  });
+}
+
+// --- Compressione (SC4 + limiter, docs/PROTOCOLLO-CONTROLLO-WSS.md) ---
+let compressionBusy = false;
+const compressionSelect = document.getElementById("compression-select");
+
+function renderCompression(settings) {
+  if (!compressionSelect || compressionBusy || !settings) return;
+  if (settings.compression) compressionSelect.value = settings.compression;
+  const available = settings.compression_available !== false;
+  compressionSelect.disabled = !available;
+  const hint = document.getElementById("compression-hint");
+  if (hint) hint.textContent = t(available ? "compressionHint" : "compressionUnavailable");
+}
+
+if (compressionSelect) {
+  compressionSelect.addEventListener("change", async () => {
+    const msg = document.getElementById("compression-msg");
+    compressionBusy = true;
+    compressionSelect.disabled = true;
+    msg.className = "msg hidden";
+    try {
+      await api("/api/audio/compression", {
+        method: "POST",
+        body: JSON.stringify({ level: compressionSelect.value }),
+      });
+      msg.textContent = t("compressionApplied");
+      msg.className = "msg ok";
+    } catch (err) {
+      msg.textContent = err.message;
+      msg.className = "msg err";
+    } finally {
+      compressionBusy = false;
+      compressionSelect.disabled = false;
+      refreshStatus();
     }
   });
 }

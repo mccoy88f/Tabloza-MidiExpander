@@ -100,7 +100,7 @@ log "Installazione dipendenze..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq || warn "apt-get update fallito — proseguo con la cache locale"
 if ! apt-get install -y -qq \
-    fluidsynth fluid-soundfont-gm \
+    fluidsynth fluid-soundfont-gm swh-plugins \
     avahi-daemon avahi-utils \
     network-manager dnsmasq-base \
     python3 python3-flask python3-bcrypt python3-venv python3-pip \
@@ -111,7 +111,7 @@ if ! apt-get install -y -qq \
     apt-get -y -f install || true
     dpkg --configure -a || true
     apt-get install -y -qq \
-        fluidsynth fluid-soundfont-gm \
+        fluidsynth fluid-soundfont-gm swh-plugins \
         avahi-daemon avahi-utils \
         network-manager dnsmasq-base \
         python3 python3-flask python3-bcrypt python3-venv python3-pip \

@@ -79,6 +79,8 @@ DEFAULT_FLUIDSYNTH_CONFIG: dict = {
     "dynamic_sample_loading": False,
     "reverb_effect": dict(DEFAULT_REVERB_EFFECT),
     "chorus_effect": dict(DEFAULT_CHORUS_EFFECT),
+    # Compressore/limiter sull'uscita (audio_compressor.py): off | min | medium | max
+    "compression": "off",
 }
 
 
@@ -144,6 +146,9 @@ def merge_fluidsynth_config(stored: dict | None) -> dict:
     merged["gain"] = normalize_synth_gain(merged.get("gain"))
     merged["reverb_effect"] = merge_reverb_effect(merged.get("reverb_effect"))
     merged["chorus_effect"] = merge_chorus_effect(merged.get("chorus_effect"))
+    from audio_compressor import normalize_compression
+
+    merged["compression"] = normalize_compression(merged.get("compression"))
     if merged.get("audio_preset") not in AUDIO_PRESETS:
         merged["audio_preset"] = DEFAULT_AUDIO_PRESET
     driver = str(merged.get("audio_driver") or "alsa").strip().lower()
@@ -201,6 +206,8 @@ def fluidsynth_effect_set_commands(fs_cfg: dict) -> list[str]:
 
 def synth_settings_for_api(config: dict) -> dict:
     """Public synth settings block for REST/UI."""
+    from audio_compressor import COMPRESSION_LEVELS, compression_available
+
     fs = merge_fluidsynth_config(config.get("fluidsynth"))
     presets = []
     for key, preset in AUDIO_PRESETS.items():
@@ -220,6 +227,9 @@ def synth_settings_for_api(config: dict) -> dict:
         "gain": fs["gain"],
         "reverb_effect": fs["reverb_effect"],
         "chorus_effect": fs["chorus_effect"],
+        "compression": fs["compression"],
+        "compression_levels": list(COMPRESSION_LEVELS),
+        "compression_available": compression_available(),
         "stable_defaults": dict(STABLE_SYNTH_DEFAULTS),
         "presets": presets,
     }

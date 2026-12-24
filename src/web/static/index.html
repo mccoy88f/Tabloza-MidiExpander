@@ -113,6 +113,17 @@
           </div>
         </label>
         <p class="muted synth-hint" data-i18n="sf2GainHint">Regola il guadagno del motore synth. Abbassa se alcuni SF2 suonano troppo forte rispetto ad altri.</p>
+        <label class="synth-field" for="compression-select">
+          <span class="label" data-i18n="labelCompression">Compressione</span>
+          <select id="compression-select" class="audio-device-select">
+            <option value="off" data-i18n="compressionOff">Spenta</option>
+            <option value="min" data-i18n="compressionMin">Minima</option>
+            <option value="medium" data-i18n="compressionMedium">Media</option>
+            <option value="max" data-i18n="compressionMax">Massima</option>
+          </select>
+        </label>
+        <p class="muted synth-hint" id="compression-hint" data-i18n="compressionHint">Evita che i brani «sparino» nei passaggi più forti. Il cambio fa una pausa di 2–3 secondi: meglio farlo tra un brano e l'altro.</p>
+        <p class="msg hidden" id="compression-msg" role="status" aria-live="polite"></p>
       </section>
 
       <!-- Audio output -->
