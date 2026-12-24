@@ -1,6 +1,5 @@
 #!/bin/bash
-# Tabloza MidiExpander — controllo UX delle pagine web (versione vanilla delle regole di
-# tools/ux-lint di Tabloza.live). Esce con 1 se trova:
+# Tabloza MidiExpander — controllo UX delle pagine web. Esce con 1 se trova:
 #   - dialoghi nativi: confirm( alert( prompt(
 #   - colori esadecimali fuori da tokens.css (eccezione: <meta name="theme-color">)
 #   - emoji o simboli pittografici in HTML, JS e traduzioni

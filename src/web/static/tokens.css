@@ -1,6 +1,5 @@
 /* ==========================================================================
-   Tabloza MidiExpander — token semantici (da Tabloza UI: packages/tabloza-game-ui/src/ui/tokens.css
-   e admin-panel.css di Tabloza.live). L'UNICO file con colori esadecimali: pannello, kiosk e
+   Tabloza MidiExpander — token semantici (palette del marchio Tabloza). L'UNICO file con colori esadecimali: pannello, kiosk e
    setup-sing usano solo var(--tz-…). Lo controlla tools/ux-check.sh.
    Accento del dispositivo: il verde acqua di Tabloza Companion (--tz-accent-2), come in Tabloza.live
    per tutto ciò che è hardware (Companion, expander MIDI, telecomando).

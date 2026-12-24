@@ -1,7 +1,7 @@
 # Protocollo di controllo sul WebSocket MIDI (v1)
 
-Canale: lo stesso WSS del MIDI (`wss://<pi>:8765`, raggiunto dalle pagine attraverso il ponte di
-Tabloza Companion / Tabloza onScreen su `ws://127.0.0.1:8766`). Messaggi **testo JSON**, uno per frame.
+Canale: lo stesso WSS del MIDI (`wss://<pi>:8765`, usato anche dalle app Tabloza Companion e
+Tabloza onScreen). Messaggi **testo JSON**, uno per frame.
 I messaggi MIDI di JZZ (`{"id":"Tabloza Sing","midi":{…}}`) restano invariati: il Pi distingue i
 messaggi di controllo dalla chiave di primo livello `"tabloza"`.
 
@@ -84,5 +84,5 @@ altri client collegati):
   | `medium` | −12 dB | 3:1 | 10/200 ms | +4 dB |
   | `max` | −18 dB | 5:1 | 5/150 ms | +7 dB |
 
-- Il canale non è autenticato oltre all'Origin: con l'abbinamento per dispositivo (piano, Fase 6e)
-  il ponte aggiungerà un token e il Pi potrà richiederlo per i `set`.
+- Il canale non è autenticato oltre all'Origin: un abbinamento per dispositivo con token è previsto
+  in una versione futura, e il Pi potrà richiederlo per i `set`.

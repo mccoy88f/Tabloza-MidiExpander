@@ -280,8 +280,8 @@ def _setup_page_body() -> bytes:
     return _SETUP_HTML.format(port=port, host=host).encode("utf-8")
 
 
-# Origini ammesse per il WebSocket MIDI: le pagine Tabloza (anche attraverso il ponte di
-# Companion/onScreen, che inoltra i byte senza toccarli), sviluppo locale/LAN e client
+# Origini ammesse per il WebSocket MIDI: le pagine Tabloza (anche dentro le app Companion e
+# onScreen), sviluppo locale/LAN e client
 # nativi senza header Origin. Una pagina qualsiasi aperta da un browser in LAN non può
 # più suonare sull'expander. TABLOZA_WS_ALLOW_ANY_ORIGIN=1 disattiva il controllo.
 _ORIGIN_ALLOWED = re.compile(
