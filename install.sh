@@ -181,6 +181,15 @@ for unit in fluidsynth fluidsynth.service; do
     systemctl disable "$unit" 2>/dev/null || true
     systemctl mask "$unit" 2>/dev/null || true
 done
+# Su Debian/Raspberry Pi OS fluidsynth.service è un'unità *utente*
+# (/usr/lib/systemd/user), abilitata per tutti: il mask di sistema sopra non la
+# tocca e partiva a ogni login, occupando il jack e il sequencer ALSA.
+systemctl --global mask fluidsynth.service 2>/dev/null || true
+for uid in $(loginctl list-users --no-legend 2>/dev/null | awk '{print $1}'); do
+    user="$(id -nu "$uid" 2>/dev/null)" || continue
+    sudo -u "$user" XDG_RUNTIME_DIR="/run/user/${uid}" \
+        systemctl --user stop fluidsynth.service 2>/dev/null || true
+done
 pkill -f '/usr/share/sounds/sf3/default-GM' 2>/dev/null || true
 pkill -f '/usr/share/sounds/sf2/FluidR3_GM' 2>/dev/null || true
 for unit in nginx apache2 lighttpd; do
