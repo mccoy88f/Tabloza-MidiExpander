@@ -4,13 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Tabloza MidiExpander — Touch Kiosk</title>
-  <link rel="stylesheet" href="/static/kiosk.css?v=3.3.1">
+  <link rel="stylesheet" href="/static/fonts.css?v=__V__">
+  <link rel="stylesheet" href="/static/tokens.css?v=__V__">
+  <link rel="stylesheet" href="/static/kiosk.css?v=__V__">
 </head>
 <body>
   <div id="kiosk-app">
     <!-- PULL TO REFRESH INDICATOR -->
     <div id="kiosk-pull-indicator" class="pull-refresh-indicator">
-      <span id="pull-icon">⬇️</span>
+      <span id="pull-icon"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-arrow-down"/></svg></span>
       <span id="pull-text">Trascina in basso per aggiornare</span>
     </div>
 
@@ -23,13 +25,13 @@
 
       <nav class="kiosk-nav">
         <button type="button" class="kiosk-tab-btn active" data-tab="0" title="Stato">
-          <span style="font-size: 20px;">📊</span>
+          <svg class="icon icon-tab" aria-hidden="true"><use href="/static/icons.svg#i-chart"/></svg>
         </button>
         <button type="button" class="kiosk-tab-btn" data-tab="1" title="SoundFont & MIDI">
-          <span style="font-size: 20px;">🎼</span>
+          <svg class="icon icon-tab" aria-hidden="true"><use href="/static/icons.svg#i-music"/></svg>
         </button>
         <button type="button" class="kiosk-tab-btn" data-tab="2" title="Dispositivo">
-          <span style="font-size: 20px;">⚙️</span>
+          <svg class="icon icon-tab" aria-hidden="true"><use href="/static/icons.svg#i-gear"/></svg>
         </button>
       </nav>
 
@@ -70,7 +72,7 @@
               <input type="range" id="sf2-gain-slider" class="kiosk-slider-input" min="0" max="400" step="5" value="200">
                    <div style="display: flex; gap: 8px; margin-top: 4px;">
               <button type="button" id="btn-sound-test" class="kiosk-btn kiosk-btn-primary" style="width: 100%;">
-                🔊 Test Suono (Nota C4)
+                Test Suono (Nota C4)
               </button>
             </div>
           </div>
@@ -107,7 +109,7 @@
             <div>
               <div class="card-title">Controllo Emergenza</div>
               <button type="button" id="btn-panic-stop" class="btn-panic" style="margin-top: 4px;">
-                <span style="font-size: 24px;">🛑</span>
+                <svg class="icon icon-panic" aria-hidden="true"><use href="/static/icons.svg#i-siren"/></svg>
                 <span id="panic-btn-text" data-i18n="kioskPanic">PANIC — SILENZIA TUTTO</span>
               </button>
             </div>
@@ -177,7 +179,7 @@
               </div>
 
               <button type="button" id="btn-kiosk-reset-effects" class="kiosk-btn" style="margin-top: 8px; width: 100%; font-size: 11px;">
-                ⚙️ Ripristina Predefiniti Effetti
+                <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-gear"/></svg> Ripristina Predefiniti Effetti
               </button>
             </div>
           </div>
@@ -198,7 +200,7 @@
 
             <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 12px;">
               <button type="button" id="btn-open-conn-wizard" class="kiosk-btn kiosk-btn-primary" style="height: 48px; font-size: 13px; font-weight: bold;">
-                🌐 Imposta Connessione Rete
+                <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-globe"/></svg> Imposta Connessione Rete
               </button>
             </div>
           </div>
@@ -242,10 +244,10 @@
 
             <div class="kiosk-btn-row" style="margin-top: 12px;">
               <button type="button" id="btn-kiosk-restart-software" class="kiosk-btn kiosk-btn-primary" style="height: 44px; font-size: 12px;">
-                🔄 Riavvia Software
+                Riavvia Software
               </button>
               <button type="button" id="btn-open-reboot-modal" class="kiosk-btn kiosk-btn-danger" style="height: 44px; font-size: 12px;">
-                🔄 Riavvia Dispositivo
+                <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-power"/></svg> Riavvia Dispositivo
               </button>
             </div>
           </div>
@@ -292,7 +294,7 @@
     <div id="kiosk-toast" class="kiosk-toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 
-  <script src="/static/i18n.js?v=3.3.1"></script>
-  <script src="/static/kiosk.js?v=3.3.1"></script>
+  <script src="/static/i18n.js?v=__V__"></script>
+  <script src="/static/kiosk.js?v=__V__"></script>
 </body>
 </html>

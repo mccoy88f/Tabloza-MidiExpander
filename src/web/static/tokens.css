@@ -1,0 +1,86 @@
+/* ==========================================================================
+   Tabloza MidiExpander — token semantici (da Tabloza UI: packages/tabloza-game-ui/src/ui/tokens.css
+   e admin-panel.css di Tabloza.live). L'UNICO file con colori esadecimali: pannello, kiosk e
+   setup-sing usano solo var(--tz-…). Lo controlla tools/ux-check.sh.
+   Accento del dispositivo: il verde acqua di Tabloza Companion (--tz-accent-2), come in Tabloza.live
+   per tutto ciò che è hardware (Companion, expander MIDI, telecomando).
+   ========================================================================== */
+:root {
+  color-scheme: dark;
+
+  /* testo */
+  --tz-fg: #f4f4f5;
+  --tz-muted: #a1a1aa;
+  --tz-subtle: #71717a;
+  --tz-on-accent: #ffffff;
+
+  /* superfici e linee (shell del pannello animatore) */
+  --tz-bg: #07070b;
+  --tz-rail: rgb(15 15 21 / 0.72);
+  --tz-surface: rgb(255 255 255 / 0.035);
+  --tz-surface-2: rgb(255 255 255 / 0.06);
+  --tz-surface-3: rgb(255 255 255 / 0.1);
+  --tz-raised: #16161e;
+  --tz-line: rgb(255 255 255 / 0.09);
+  --tz-line-strong: rgb(255 255 255 / 0.16);
+  --tz-overlay: rgb(0 0 0 / 0.7);
+
+  /* stati: colore, testo su fondo tenue, fondo tenue, bordo, pieno (testo bianco) */
+  --tz-danger: #f87171;
+  --tz-danger-fg: #fecaca;
+  --tz-danger-bg: rgb(239 68 68 / 0.1);
+  --tz-danger-border: rgb(239 68 68 / 0.4);
+  --tz-danger-solid: #dc2626;
+  --tz-danger-solid-hover: #ef4444;
+  --tz-success: #34d399;
+  --tz-success-fg: #a7f3d0;
+  --tz-success-bg: rgb(16 185 129 / 0.1);
+  --tz-success-border: rgb(16 185 129 / 0.4);
+  --tz-warning: #fbbf24;
+  --tz-warning-fg: #fde68a;
+  --tz-warning-bg: rgb(245 158 11 / 0.1);
+  --tz-warning-border: rgb(245 158 11 / 0.4);
+  --tz-info: #38bdf8;
+  --tz-info-fg: #bae6fd;
+  --tz-info-bg: rgb(14 165 233 / 0.1);
+  --tz-info-border: rgb(14 165 233 / 0.4);
+
+  /* marchio Tabloza */
+  --tz-brand-pink: #ff3d8b;
+  --tz-brand-yellow: #ffc233;
+  --tz-brand-cyan: #22d3ee;
+  --tz-brand-violet: #7c5cff;
+  --tz-brand-green: #34d399;
+  --tz-brand-rainbow: linear-gradient(90deg, var(--tz-brand-pink), var(--tz-brand-yellow), var(--tz-brand-cyan), var(--tz-brand-violet), var(--tz-brand-green));
+  --tz-glow-pink: rgb(255 61 139 / 0.13);
+  --tz-glow-cyan: rgb(34 211 238 / 0.1);
+  --tz-glow-violet: rgb(124 92 255 / 0.12);
+  --tz-glow-yellow: rgb(255 194 51 / 0.08);
+
+  /* accento del dispositivo (verde acqua) */
+  --tz-accent: #14b8a6;
+  --tz-accent-fg: #5eead4;
+  --tz-accent-solid: #0d9488;
+  --tz-accent-solid-hover: #14b8a6;
+  --tz-accent-dim: rgb(20 184 166 / 0.14);
+  --tz-accent-border: rgb(20 184 166 / 0.45);
+  --tz-focus-ring: #5eead4;
+
+  /* forma */
+  --tz-radius-sm: 0.5rem;
+  --tz-radius: 0.75rem;
+  --tz-radius-lg: 1rem;
+  --tz-radius-xl: 1.5rem;
+  --tz-shadow-pop: 0 25px 50px -12px rgb(0 0 0 / 0.6);
+  --tz-shadow-card: 0 20px 25px -5px rgb(0 0 0 / 0.3), 0 8px 10px -6px rgb(0 0 0 / 0.3);
+
+  /* le uniche tre sfocature: barra, velo dietro le modali, copertura */
+  --tz-blur-bar: blur(12px);
+  --tz-blur-veil: blur(8px);
+  --tz-blur-cover: blur(24px);
+
+  /* font */
+  --tz-font-body: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --tz-font-display: "Outfit", system-ui, sans-serif;
+  --tz-font-hud: "Chakra Petch", "Outfit", system-ui, sans-serif;
+}

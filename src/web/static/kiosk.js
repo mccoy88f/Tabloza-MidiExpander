@@ -160,8 +160,20 @@ document.addEventListener("DOMContentLoaded", () => {
     if (pullIndicator && !isRefreshing) pullIndicator.classList.remove("visible");
   }
 
+  // Icona Phosphor dallo sprite /static/icons.svg
+  function kioskIcon(name) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(NS, "use");
+    use.setAttribute("href", `/static/icons.svg#i-${name}`);
+    svg.append(use);
+    return svg;
+  }
+
   function setPullState(icon, text) {
-    if (pullIcon) pullIcon.textContent = icon;
+    if (pullIcon) pullIcon.replaceChildren(kioskIcon(icon));
     if (pullText) pullText.textContent = text;
   }
 
@@ -192,8 +204,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (gesture.axis !== "down" || !gesture.canPull || isRefreshing) return;
     if (gesture.dy > 60) {
       if (pullIndicator) pullIndicator.classList.add("visible");
-      if (gesture.dy > PULL_THRESHOLD) setPullState("⬆️", t("kioskPullRelease"));
-      else setPullState("⬇️", t("kioskPullDrag"));
+      if (gesture.dy > PULL_THRESHOLD) setPullState("arrow-up", t("kioskPullRelease"));
+      else setPullState("arrow-down", t("kioskPullDrag"));
     } else {
       hidePullIndicator();
     }
@@ -220,7 +232,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function refreshAll() {
     isRefreshing = true;
-    setPullState("↻", t("kioskPullRefreshing"));
+    setPullState("refresh", t("kioskPullRefreshing"));
     if (pullIcon) pullIcon.classList.add("spin-icon");
     if (pullIndicator) pullIndicator.classList.add("visible");
 
@@ -230,7 +242,7 @@ document.addEventListener("DOMContentLoaded", () => {
       fetchAudioDevices(),
       fetchDeviceStats(),
     ]);
-    setPullState("↻", t(results.every(Boolean) ? "kioskPullDone" : "kioskPullError"));
+    setPullState("refresh", t(results.every(Boolean) ? "kioskPullDone" : "kioskPullError"));
     if (pullIcon) pullIcon.classList.remove("spin-icon");
     setTimeout(() => {
       isRefreshing = false;
@@ -256,7 +268,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- DYNAMIC TOP-RIGHT NOTIFICATION AREA ---
   let notificationTimeout = null;
 
-  function showKioskNotification(text, icon = "ℹ️", durationMs = 2800, dotState = "ready") {
+  function showKioskNotification(text, icon = "info", durationMs = 2800, dotState = "ready") {
     const dot = document.getElementById("status-dot-indicator");
     const label = document.getElementById("status-label-text");
     if (!label || !dot) return;
@@ -268,7 +280,7 @@ document.addEventListener("DOMContentLoaded", () => {
     dot.className = `status-dot ${dotState}`;
     const iconEl = document.createElement("span");
     iconEl.className = "status-icon";
-    iconEl.textContent = icon;
+    iconEl.append(kioskIcon(icon));
     label.replaceChildren(iconEl, text);
 
     notificationTimeout = setTimeout(() => {
@@ -449,14 +461,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!container || !midi) return;
 
     const lines = (midi.sources || []).map((src) => {
-      let title = `🔌 USB: ${src.name}`;
+      let title = `USB: ${src.name}`;
       let detail = t(src.status === "connected" ? "kioskMidiConnected"
         : src.status === "offline" ? "kioskMidiOffline" : "kioskMidiAvailable");
       if (src.type === "sing_ws") {
-        title = `🌐 ${src.name} (WSS :${src.ws_port || 8765})`;
+        title = `${src.name} (WSS :${src.ws_port || 8765})`;
         detail += ` · ${t("kioskMidiClients", { n: src.ws_clients || 0 })}`;
       } else if (src.type === "rtpmidi") {
-        title = "🎹 RTP AppleMIDI";
+        title = "RTP AppleMIDI";
         detail += ` · ${t("kioskMidiPorts", { n: src.port_count || 0 })}`;
       }
       return { title, detail };
@@ -566,11 +578,11 @@ document.addEventListener("DOMContentLoaded", () => {
     audioSelect.addEventListener("change", async (e) => {
       const devId = e.target.value;
       if (!devId) return;
-      showKioskNotification(t("kioskAudioChanging"), "🔊", 60000, "loading");
+      showKioskNotification(t("kioskAudioChanging"), "speaker", 60000, "loading");
       audioSelect.disabled = true;
       try {
         await api("/api/audio/select", { method: "POST", body: { device: devId } });
-        showKioskNotification(t("kioskAudioChanged"), "🔊", 2500, "ready");
+        showKioskNotification(t("kioskAudioChanged"), "speaker", 2500, "ready");
       } catch (err) {
         showError(err);
         await fetchAudioDevices();
@@ -615,17 +627,18 @@ document.addEventListener("DOMContentLoaded", () => {
       const isDefault = sfName === defaultSf2 || !!sf.default;
 
       const meta = el("div", "sf2-item-meta", sf.size ? `${Math.round(sf.size / (1024 * 1024))} MB` : "");
-      if (isSelected) meta.append(" · ", el("span", "sf2-active-mark", `● ${t("kioskSf2Active")}`));
+      if (isSelected) meta.append(" · ", el("span", "sf2-active-mark", t("kioskSf2Active")));
 
       const info = el("div", "sf2-item-info");
       info.append(el("div", "sf2-item-title", sfName), meta);
 
       const loadBtn = el("button", `sf2-btn-sm btn-sf2-load${isSelected ? " active-load" : ""}`,
-        isSelected ? `● ${t("kioskSf2Active")}` : t("kioskLoadSf2"));
+        isSelected ? t("kioskSf2Active") : t("kioskLoadSf2"));
       loadBtn.type = "button";
       loadBtn.addEventListener("click", () => loadSoundfont(sfName, loadBtn));
 
-      const starBtn = el("button", `sf2-btn-star btn-sf2-default${isDefault ? " is-default" : ""}`, isDefault ? "★" : "☆");
+      const starBtn = el("button", `sf2-btn-star btn-sf2-default${isDefault ? " is-default" : ""}`);
+      starBtn.append(kioskIcon(isDefault ? "star-fill" : "star"));
       starBtn.type = "button";
       starBtn.title = t(isDefault ? "kioskSf2IsDefault" : "kioskSf2MakeDefault");
       starBtn.setAttribute("aria-label", starBtn.title);
@@ -644,7 +657,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const previousText = btn.textContent;
     btn.textContent = t("kioskStatusLoading");
     btn.disabled = true;
-    showKioskNotification(t("kioskSf2Loading"), "🎼", 3500, "loading");
+    showKioskNotification(t("kioskSf2Loading"), "music", 3500, "loading");
     try {
       await api("/api/soundfonts/select", { method: "POST", body: { name } });
       fetchSoundfonts();
@@ -664,7 +677,7 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         await api("/api/soundfonts/default", { method: "POST", body: { name } });
       }
-      showKioskNotification(t(isDefault ? "kioskDefaultRemoved" : "kioskDefaultSet"), "★", 2500, "ready");
+      showKioskNotification(t(isDefault ? "kioskDefaultRemoved" : "kioskDefaultSet"), "star", 2500, "ready");
       fetchSoundfonts();
       fetchStatus();
     } catch (err) {
@@ -692,7 +705,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const val = parseInt(e.target.value, 10);
       try {
         await api("/api/volume", { method: "POST", body: { volume: val } });
-        showKioskNotification(`Volume: ${val}%`, "🔊", 2000, "ready");
+        showKioskNotification(`Volume: ${val}%`, "speaker", 2000, "ready");
       } catch (err) {
         showError(err);
         revertControl(volSlider);
@@ -716,7 +729,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         await api("/api/synth-gain", { method: "POST", body: { gain } });
         sf2GainAdjusting = false;
-        showKioskNotification(`Gain SF2: ${formatGain(gain)}`, "🎚️", 2000, "ready");
+        showKioskNotification(`Gain SF2: ${formatGain(gain)}`, "sliders", 2000, "ready");
       } catch (err) {
         sf2GainAdjusting = false;
         showError(err);
@@ -754,7 +767,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const level = parseFloat(e.target.value);
       await postSynthSettings(
         { reverb: revToggle ? revToggle.checked : true, reverb_effect: { level } },
-        `${t("kioskReverb")}: ${level.toFixed(2)}`, "🌊", revSlider);
+        `${t("kioskReverb")}: ${level.toFixed(2)}`, "waveform", revSlider);
       reverbAdjusting = false;
     });
   }
@@ -763,7 +776,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const level = revSlider ? parseFloat(revSlider.value) : 0.5;
       postSynthSettings(
         { reverb: revToggle.checked, reverb_effect: { level } },
-        t(revToggle.checked ? "kioskReverbOn" : "kioskReverbOff"), "🌊", revToggle);
+        t(revToggle.checked ? "kioskReverbOn" : "kioskReverbOff"), "waveform", revToggle);
     });
   }
 
@@ -782,7 +795,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const level = parseFloat(e.target.value);
       await postSynthSettings(
         { chorus: choToggle ? choToggle.checked : true, chorus_effect: { level } },
-        `${t("kioskChorus")}: ${level.toFixed(2)}`, "✨", choSlider);
+        `${t("kioskChorus")}: ${level.toFixed(2)}`, "sparkle", choSlider);
       chorusAdjusting = false;
     });
   }
@@ -791,7 +804,7 @@ document.addEventListener("DOMContentLoaded", () => {
       const level = choSlider ? parseFloat(choSlider.value) : 0.6;
       postSynthSettings(
         { chorus: choToggle.checked, chorus_effect: { level } },
-        t(choToggle.checked ? "kioskChorusOn" : "kioskChorusOff"), "✨", choToggle);
+        t(choToggle.checked ? "kioskChorusOn" : "kioskChorusOff"), "sparkle", choToggle);
     });
   }
 
@@ -801,7 +814,7 @@ document.addEventListener("DOMContentLoaded", () => {
     btnResetEffects.addEventListener("click", async () => {
       const ok = await postSynthSettings(
         { reverb: true, chorus: true, reverb_effect: { level: 0.5 }, chorus_effect: { level: 0.6 } },
-        t("kioskEffectsReset"), "⚙️", null);
+        t("kioskEffectsReset"), "gear", null);
       if (!ok) return;
       reverbAdjusting = false;
       chorusAdjusting = false;
@@ -829,7 +842,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await api("/api/synth/stop-notes", { method: "POST" });
         btnPanic.classList.add("success");
         if (btnText) btnText.textContent = t("kioskPanicDone");
-        showKioskNotification(t("kioskPanicDone"), "🛑", 2500, "ready");
+        showKioskNotification(t("kioskPanicDone"), "stop", 2500, "ready");
       } catch (err) {
         if (btnText) btnText.textContent = t("kioskPanicError");
         showError(err);
@@ -845,10 +858,10 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnSoundTest = document.getElementById("btn-sound-test");
   if (btnSoundTest) {
     btnSoundTest.addEventListener("click", async () => {
-      btnSoundTest.textContent = `🔊 ${t("kioskSoundTestPlaying")}`;
+      btnSoundTest.textContent = t("kioskSoundTestPlaying");
       btnSoundTest.disabled = true;
       const restore = () => {
-        btnSoundTest.textContent = `🔊 ${t("kioskSoundTest")}`;
+        btnSoundTest.textContent = t("kioskSoundTest");
         btnSoundTest.disabled = false;
         fetchStatus();
       };
@@ -856,7 +869,7 @@ document.addEventListener("DOMContentLoaded", () => {
         await api("/api/audio/test", { method: "POST" });
         const audioDot = document.getElementById("dot-audio");
         if (audioDot) audioDot.className = "act-dot live";
-        showKioskNotification(t("kioskSoundTestSent"), "🔊", 2200, "ready");
+        showKioskNotification(t("kioskSoundTestSent"), "speaker", 2200, "ready");
         setTimeout(restore, 1800);
       } catch (err) {
         showError(err);
@@ -878,13 +891,13 @@ document.addEventListener("DOMContentLoaded", () => {
       btnRestartSoftware.textContent = t("kioskRestarting");
       btnRestartSoftware.disabled = true;
       const restore = () => {
-        btnRestartSoftware.textContent = `🔄 ${t("restartSoftware")}`;
+        btnRestartSoftware.textContent = t("restartSoftware");
         btnRestartSoftware.disabled = false;
         fetchStatus();
       };
       try {
         await api("/api/synth/restart-software", { method: "POST" });
-        showKioskNotification(t("kioskRestarting"), "🔄", 3500, "loading");
+        showKioskNotification(t("kioskRestarting"), "refresh", 3500, "loading");
         setTimeout(restore, 3000);
       } catch (err) {
         showError(err);
@@ -1010,7 +1023,7 @@ document.addEventListener("DOMContentLoaded", () => {
       saved.forEach((net) => {
         const name = net.name;
         const ssid = net.ssid || net.name;
-        list.append(wizardButton(`📶 ${t("connectTo")} "${ssid}"`, (btn) => runNetworkAction(btn, {
+        list.append(wizardButton(`${t("connectTo")} "${ssid}"`, (btn) => runNetworkAction(btn, {
           confirm: {
             title: t("kioskWifiConnectTitle"),
             body: t("kioskWifiConnectBody", { ssid }),
@@ -1026,7 +1039,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     list.append(
       el("hr", "wizard-sep"),
-      wizardButton(`📡 ${t("kioskHotspotStart")}`, (btn) => runNetworkAction(btn, {
+      wizardButton(t("kioskHotspotStart"), (btn) => runNetworkAction(btn, {
         confirm: {
           title: t("kioskHotspotTitle"),
           body: t("kioskHotspotBody"),
@@ -1035,7 +1048,7 @@ document.addEventListener("DOMContentLoaded", () => {
         path: "/api/wifi/hotspot/start",
         success: t("kioskHotspotStarted"),
       })),
-      wizardButton(`🚫 ${t("kioskWifiOff")}`, (btn) => runNetworkAction(btn, {
+      wizardButton(t("kioskWifiOff"), (btn) => runNetworkAction(btn, {
         confirm: {
           title: t("kioskWifiOffTitle"),
           body: t("kioskWifiOffBody"),
@@ -1053,7 +1066,7 @@ document.addEventListener("DOMContentLoaded", () => {
     setWizardStep("kioskConnWizardStep2Lan", true);
     const list = el("div", "wizard-list");
     list.append(
-      wizardButton(`🌐 ${t("kioskLanDhcp")}`, (btn) => runNetworkAction(btn, {
+      wizardButton(t("kioskLanDhcp"), (btn) => runNetworkAction(btn, {
         confirm: {
           title: t("kioskLanDhcpTitle"),
           body: t("kioskLanDhcpBody"),
@@ -1062,7 +1075,7 @@ document.addEventListener("DOMContentLoaded", () => {
         path: "/api/network/lan-direct/stop",
         success: t("kioskLanDhcpDone"),
       }), "kiosk-btn-primary wizard-btn-lg"),
-      wizardButton(`🔌 ${t("kioskLanDirect")}`, (btn) => runNetworkAction(btn, {
+      wizardButton(t("kioskLanDirect"), (btn) => runNetworkAction(btn, {
         confirm: {
           title: t("kioskLanDirectTitle"),
           body: t("kioskLanDirectBody"),
@@ -1090,8 +1103,8 @@ document.addEventListener("DOMContentLoaded", () => {
   // --- INITIAL STARTUP & POLLING ---
   document.documentElement.lang = getLang();
   applyI18n();
-  if (btnSoundTest) btnSoundTest.textContent = `🔊 ${t("kioskSoundTest")}`;
-  if (btnRestartSoftware) btnRestartSoftware.textContent = `🔄 ${t("restartSoftware")}`;
+  if (btnSoundTest) btnSoundTest.textContent = t("kioskSoundTest");
+  if (btnRestartSoftware) btnRestartSoftware.textContent = t("restartSoftware");
   fetchVersion();
   fetchStatus();
   fetchSoundfonts();

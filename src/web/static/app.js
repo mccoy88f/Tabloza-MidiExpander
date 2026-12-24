@@ -65,6 +65,7 @@ async function api(path, opts = {}) {
 
 function showLogin() {
   stopStatusRefresh();
+  setDiagnosticsPolling(false);
   document.getElementById("login-screen").classList.remove("hidden");
   document.getElementById("dashboard").classList.add("hidden");
 }
@@ -72,6 +73,7 @@ function showLogin() {
 function showDashboard() {
   document.getElementById("login-screen").classList.add("hidden");
   document.getElementById("dashboard").classList.remove("hidden");
+  showPage(pageFromHash(), { replace: true });
   refreshAll();
   startStatusRefresh();
 }
@@ -103,9 +105,12 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const pw = document.getElementById("login-password").value;
   const errEl = document.getElementById("login-error");
+  const submit = document.getElementById("btn-login-submit");
+  setBusy(submit, true);
   try {
     await api("/api/auth/login", { method: "POST", body: JSON.stringify({ password: pw }) });
     errEl.classList.add("hidden");
+    document.getElementById("login-password").value = "";
     // Arrivati da /kiosk su un altro dispositivo: dopo il login si torna lì.
     const next = new URLSearchParams(window.location.search).get("next");
     if (next === "/kiosk") {
@@ -114,13 +119,27 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
     }
     showDashboard();
   } catch (err) {
-    errEl.textContent = err.message;
+    const code = err.data?.code;
+    if (code === "too_many_attempts") {
+      errEl.textContent = t("loginTooMany", { s: err.data.retry_after || 30 });
+    } else if (code === "wrong_password") {
+      errEl.textContent = t("loginWrong");
+    } else {
+      errEl.textContent = err.message;
+    }
     errEl.classList.remove("hidden");
+  } finally {
+    setBusy(submit, false);
   }
 });
 
 document.getElementById("btn-logout").addEventListener("click", async () => {
-  await api("/api/auth/logout", { method: "POST" });
+  closeMenus();
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+  } catch {
+    /* sessione già chiusa */
+  }
   showLogin();
 });
 
@@ -204,7 +223,11 @@ function sf2LoadingBadge() {
   return t("sf2LoadingBadge");
 }
 
-const TRASH_ICON = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
+/** Icona Phosphor dallo sprite /static/icons.svg (peso regular). */
+function iconSvg(name, cls = "icon") {
+  return `<svg class="${cls}" aria-hidden="true"><use href="/static/icons.svg#i-${name}"/></svg>`;
+}
+const TRASH_ICON = iconSvg("trash");
 
 function setStatusRefreshInterval(ms) {
   if (statusTimer) clearInterval(statusTimer);
@@ -430,7 +453,14 @@ function renderNetworkSection(s) {
 }
 
 async function refreshStatus() {
-  const s = await api("/api/status");
+  let s;
+  try {
+    s = await api("/api/status");
+  } catch (err) {
+    setBarOnline(false);
+    throw err;
+  }
+  renderTopbar(s);
   document.getElementById("status-hostname").textContent = s.hostname || "—";
   document.getElementById("status-ip").textContent = formatStatusIp(s.network, s.ip || "—");
   document.getElementById("status-network").textContent = networkModeLabel(s.network_mode, s.network || {});
@@ -642,12 +672,12 @@ document.getElementById("btn-restart-software")?.addEventListener("click", async
   const btn = document.getElementById("btn-restart-software");
   const msg = document.getElementById("device-power-msg");
   btn.disabled = true;
-  msg.textContent = "Riavvio software in corso…";
+  msg.textContent = t("restartSoftwareWorking");
   msg.className = "msg";
   msg.classList.remove("hidden", "ok", "err");
   try {
     await api("/api/synth/restart-software", { method: "POST" });
-    msg.textContent = "Software synth riavviato!";
+    msg.textContent = t("restartSoftwareDone");
     msg.classList.add("ok");
     refreshStatus();
   } catch (err) {
@@ -659,7 +689,7 @@ document.getElementById("btn-restart-software")?.addEventListener("click", async
 });
 
 document.getElementById("btn-device-reboot")?.addEventListener("click", async () => {
-  if (!window.confirm(t("rebootConfirm"))) return;
+  if (!(await confirmDialog({ title: t("rebootDevice"), body: t("rebootConfirm"), ok: t("rebootDevice"), danger: true }))) return;
 
   const btn = document.getElementById("btn-device-reboot");
   const msg = document.getElementById("device-power-msg");
@@ -681,7 +711,7 @@ document.getElementById("btn-device-reboot")?.addEventListener("click", async ()
 });
 
 document.getElementById("btn-device-shutdown")?.addEventListener("click", async () => {
-  if (!window.confirm(t("shutdownConfirm"))) return;
+  if (!(await confirmDialog({ title: t("shutdownDevice"), body: t("shutdownConfirm"), ok: t("shutdownDevice"), danger: true }))) return;
 
   const btn = document.getElementById("btn-device-shutdown");
   const msg = document.getElementById("device-power-msg");
@@ -743,9 +773,9 @@ document.getElementById("btn-jack-test").addEventListener("click", async () => {
 document.getElementById("btn-midi-reset").addEventListener("click", async () => {
   const btn = document.getElementById("btn-midi-reset");
   const msg = document.getElementById("midi-reset-msg");
-  if (!confirm(t("midiResetConfirm"))) return;
+  if (!(await confirmDialog({ title: t("midiReset"), body: t("midiResetConfirm"), ok: t("midiReset") }))) return;
   btn.disabled = true;
-  btn.textContent = t("midiResetInProgress");
+  setBusy(btn, true);
   msg.textContent = t("midiResetWorking");
   msg.className = "msg";
   msg.classList.remove("hidden");
@@ -759,7 +789,7 @@ document.getElementById("btn-midi-reset").addEventListener("click", async () => 
     msg.className = "msg err";
   } finally {
     btn.disabled = false;
-    btn.textContent = t("midiReset");
+    setBusy(btn, false);
   }
 });
 
@@ -820,26 +850,26 @@ async function refreshSoundfonts() {
     div.className = "sf2-item";
     const sizeMB = (sf.size / 1024 / 1024).toFixed(1);
     const statusBadge = sf.loaded
-      ? `<span class="sf2-active"> ${t("sf2LoadedBadge")}</span>`
+      ? `<span class="badge badge-connected sf2-active">${t("sf2LoadedBadge")}</span>`
       : sf.loading
-        ? `<span class="sf2-loading"> ${sf2LoadingBadge()}</span>`
+        ? `<span class="badge badge-loading sf2-loading">${sf2LoadingBadge()}</span>`
         : sf.selected
-          ? `<span class="sf2-selected"> ${t("sf2SelectedBadge")}</span>`
+          ? `<span class="badge badge-ok sf2-selected">${t("sf2SelectedBadge")}</span>`
           : "";
     const isDefault = sf.name === defaultSf;
     const defaultBadge = isDefault
-      ? `<span class="sf2-default"> ${t("sf2DefaultBadge")}</span>`
+      ? `<span class="badge sf2-default">${t("sf2DefaultBadge")}</span>`
       : "";
+    const defaultLabel = isDefault ? t("clearDefaultSf2") : t("setDefaultSf2");
     div.innerHTML = `
-      <div>
-        <span class="sf2-name">${escapeHtml(sf.name)}</span>
-        <span class="muted" style="font-size:0.8rem;margin-left:0.5rem">${sizeMB} MB</span>
-        ${statusBadge}${defaultBadge}
+      <div class="sf2-info">
+        <span class="sf2-name" title="${escapeHtml(sf.name)}">${escapeHtml(sf.name)}</span>
+        <span class="sf2-meta"><span class="num">${sizeMB} MB</span>${statusBadge}${defaultBadge}</span>
       </div>
       <div class="sf2-actions">
-        ${!sf.loaded ? `<button class="btn btn-secondary" data-load="${escapeHtml(sf.name)}">${sf.loading ? (loadProgress != null ? `${loadProgress}%` : t("loading")) : t("load")}</button>` : ""}
-        <button type="button" class="btn btn-secondary sf2-default-btn${isDefault ? " is-default" : ""}" data-toggle-default="${escapeHtml(sf.name)}" title="${isDefault ? t("clearDefaultSf2") : t("setDefaultSf2")}" aria-pressed="${isDefault}">${isDefault ? "★" : "☆"}</button>
-        <button type="button" class="btn btn-danger btn-icon" data-del="${escapeHtml(sf.name)}" title="${t("delete")}" aria-label="${t("delete")}">${TRASH_ICON}</button>
+        ${!sf.loaded ? `<button type="button" class="btn btn-secondary btn-sm" data-load="${escapeHtml(sf.name)}">${sf.loading ? (loadProgress != null ? `${loadProgress}%` : t("loading")) : t("load")}</button>` : ""}
+        <button type="button" class="btn btn-secondary btn-sm btn-icon-only sf2-default-btn${isDefault ? " is-default" : ""}" data-toggle-default="${escapeHtml(sf.name)}" title="${defaultLabel}" aria-label="${defaultLabel}" aria-pressed="${isDefault}">${iconSvg(isDefault ? "star-fill" : "star")}</button>
+        <button type="button" class="btn btn-subtle btn-sm btn-icon-only" data-del="${escapeHtml(sf.name)}" title="${t("delete")}" aria-label="${t("delete")}">${TRASH_ICON}</button>
       </div>`;
     list.appendChild(div);
   });
@@ -872,7 +902,7 @@ async function refreshSoundfonts() {
 
   list.querySelectorAll("[data-del]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      if (!confirm(t("deleteConfirm", { name: btn.dataset.del }))) return;
+      if (!(await confirmDialog({ title: t("delete"), body: t("deleteConfirm", { name: btn.dataset.del }), ok: t("delete"), danger: true }))) return;
       await api(`/api/soundfonts/${encodeURIComponent(btn.dataset.del)}`, { method: "DELETE" });
       refreshAll();
     });
@@ -882,11 +912,11 @@ async function refreshSoundfonts() {
 document.getElementById("btn-sf2-eject")?.addEventListener("click", async () => {
   const loading = lastSf2Loading;
   const confirmMsg = loading ? t("ejectSf2ConfirmLoading") : t("ejectSf2Confirm");
-  if (!confirm(confirmMsg)) return;
+  if (!(await confirmDialog({ title: t("ejectSf2"), body: confirmMsg, ok: t("ejectSf2") }))) return;
   const btn = document.getElementById("btn-sf2-eject");
   const msg = document.getElementById("sf2-eject-msg");
   btn.disabled = true;
-  btn.textContent = t("ejectSf2Working");
+  setBusy(btn, true);
   msg.className = "msg hidden";
   try {
     await api("/api/soundfonts/eject", { method: "POST" });
@@ -898,7 +928,7 @@ document.getElementById("btn-sf2-eject")?.addEventListener("click", async () => 
     msg.className = "msg err";
   } finally {
     btn.disabled = false;
-    btn.textContent = t("ejectSf2");
+    setBusy(btn, false);
   }
 });
 
@@ -1206,7 +1236,7 @@ document.getElementById("btn-audio-apply").addEventListener("click", async () =>
     msg.classList.remove("hidden");
     return;
   }
-  if (!confirm(t("audioDeviceConfirm"))) return;
+  if (!(await confirmDialog({ title: t("applyAudioDevice"), body: t("audioDeviceConfirm"), ok: t("applyAudioDevice") }))) return;
   const btn = document.getElementById("btn-audio-apply");
   btn.disabled = true;
   msg.textContent = t("audioDeviceApplying");
@@ -1339,7 +1369,7 @@ async function disconnectBluetoothDevice(address, btn) {
 }
 
 async function removeBluetoothDevice(address, btn) {
-  if (!confirm(t("btRemoveConfirm"))) return;
+  if (!(await confirmDialog({ title: t("btRemove"), body: t("btRemoveConfirm"), ok: t("btRemove"), danger: true }))) return;
   if (btn) btn.disabled = true;
   try {
     const res = await api("/api/bluetooth/remove", {
@@ -1422,7 +1452,7 @@ function renderDeviceStats(stats) {
   const ramValue = document.getElementById("device-ram-value");
   const ramDetail = document.getElementById("device-ram-detail");
   if (ramValue) {
-    ramValue.textContent = t("memoryUsed", {
+    ramValue.textContent = t("metricUsed", {
       used: stats.used_mb,
       total: stats.total_mb,
       pct: ramPct,
@@ -1454,7 +1484,7 @@ function renderDeviceStats(stats) {
   const diskValue = document.getElementById("device-disk-value");
   const diskDetail = document.getElementById("device-disk-detail");
   if (diskValue && stats.disk_total_mb != null) {
-    diskValue.textContent = t("memoryUsed", {
+    diskValue.textContent = t("metricUsed", {
       used: stats.disk_used_mb,
       total: stats.disk_total_mb,
       pct: diskPct,
@@ -1501,12 +1531,7 @@ function setDiagnosticsPolling(enabled) {
   }
 }
 
-const diagnosticsSection = document.getElementById("diagnostics-section");
-if (diagnosticsSection) {
-  diagnosticsSection.addEventListener("toggle", () => {
-    setDiagnosticsPolling(diagnosticsSection.open);
-  });
-}
+// La diagnostica si aggiorna solo con la pagina Sistema aperta (vedi showPage).
 
 async function refreshConsole() {
   const out = document.getElementById("console-output");
@@ -1601,7 +1626,7 @@ document.getElementById("btn-hotspot-stop")?.addEventListener("click", async () 
 document.getElementById("btn-wifi-disable")?.addEventListener("click", async () => {
   const net = (await api("/api/status").catch(() => ({}))).network || {};
   const hasEth = !!(net.ethernet_connected || net.eth_ip);
-  if (!hasEth && !window.confirm(t("wifiDisableConfirm"))) return;
+  if (!hasEth && !(await confirmDialog({ title: t("disableWifi"), body: t("wifiDisableConfirm"), ok: t("disableWifi"), danger: true }))) return;
 
   const msg = document.getElementById("wifi-msg");
   msg.textContent = t("wifiDisabling");
@@ -1657,9 +1682,11 @@ document.getElementById("btn-wifi-scan").addEventListener("click", async () => {
       return;
     }
     networks.forEach((n) => {
-      const div = document.createElement("div");
-      div.className = "wifi-item";
-      div.innerHTML = `<span>${escapeHtml(n.ssid)}</span><span class="wifi-signal">${n.signal}% ${n.security ? "🔒" : ""}</span>`;
+      const div = document.createElement("button");
+      div.type = "button";
+      div.className = "wifi-item is-clickable";
+      const secured = n.security && n.security !== "--";
+      div.innerHTML = `<span class="wifi-name">${iconSvg("wifi")}<span>${escapeHtml(n.ssid)}</span></span><span class="wifi-signal"><span class="num">${n.signal}%</span>${secured ? iconSvg("lock") : ""}</span>`;
       div.addEventListener("click", () => showWifiForm(n.ssid, n.security || ""));
       list.appendChild(div);
     });
@@ -1676,10 +1703,10 @@ function showWifiForm(ssid, security = "") {
   const form = document.createElement("div");
   form.className = "wifi-form";
   form.innerHTML = `
-    <p>${t("connectTo")} <strong>${escapeHtml(ssid)}</strong>${secured ? " 🔒" : ""}</p>
-    <input type="password" id="wifi-password" placeholder="${t("wifiPassword")}" autocomplete="off">
-    <p class="muted wifi-hint">${secured ? t("wifiSecuredHint") : t("wifiOpenHint")}</p>
-    <button class="btn btn-primary" id="wifi-connect-btn">${t("connect")}</button>`;
+    <p>${t("connectTo")} <strong>${escapeHtml(ssid)}</strong></p>
+    <label class="field"><span class="field-label">${t("wifiPassword")}</span><input type="password" id="wifi-password" autocomplete="off"></label>
+    <p class="wifi-hint">${secured ? t("wifiSecuredHint") : t("wifiOpenHint")}</p>
+    <button type="button" class="btn btn-primary" id="wifi-connect-btn">${iconSvg("link")}<span>${t("connect")}</span></button>`;
   list.prepend(form);
   document.getElementById("wifi-connect-btn").addEventListener("click", async () => {
     const pw = document.getElementById("wifi-password").value;
@@ -1745,10 +1772,10 @@ function renderSavedWifi(savedList) {
       ? `<span class="badge badge-connected">${t("badgeConnected")}</span>`
       : `<span class="badge badge-ok">${t("badgeSaved")}</span>`;
     div.innerHTML = `
-      <span>📶 <strong>${escapeHtml(item.ssid)}</strong></span>
-      <div style="display: flex; align-items: center; gap: 8px;">
+      <span class="wifi-name">${iconSvg("wifi")}<span>${escapeHtml(item.ssid)}</span></span>
+      <div class="wifi-actions">
         ${badge}
-        <button type="button" class="btn btn-small btn-secondary btn-forget-wifi" data-ssid="${escapeHtml(item.ssid)}" title="${t("forgetWifi")}">🗑️</button>
+        <button type="button" class="btn btn-subtle btn-sm btn-icon-only btn-forget-wifi" data-ssid="${escapeHtml(item.ssid)}" title="${t("forgetWifi")}" aria-label="${t("forgetWifi")}">${TRASH_ICON}</button>
       </div>
     `;
     container.appendChild(div);
@@ -1758,7 +1785,7 @@ function renderSavedWifi(savedList) {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const ssid = btn.getAttribute("data-ssid");
-      if (!ssid || !confirm(t("forgetWifiConfirm", { ssid }))) return;
+      if (!ssid || !(await confirmDialog({ title: t("forgetWifi"), body: t("forgetWifiConfirm", { ssid }), ok: t("forgetWifi"), danger: true }))) return;
       try {
         await api("/api/wifi/saved/delete", {
           method: "POST",
@@ -1767,7 +1794,7 @@ function renderSavedWifi(savedList) {
         refreshSavedWifi();
         refreshStatus();
       } catch (err) {
-        alert(err.message);
+        toast(err.message, "err");
       }
     });
   });
@@ -2079,7 +2106,7 @@ document.getElementById("btn-eth-force-direct-apply")?.addEventListener("click",
   const msg = document.getElementById("eth-force-direct-msg");
   const btn = document.getElementById("btn-eth-force-direct-apply");
   const checkbox = document.getElementById("eth-force-direct");
-  if (checkbox.checked && !confirm(t("ethForceDirectConfirm"))) {
+  if (checkbox.checked && !(await confirmDialog({ title: t("labelEthForceDirect"), body: t("ethForceDirectConfirm"), ok: t("applyEthForceDirect"), danger: true }))) {
     return;
   }
   btn.disabled = true;
@@ -2147,11 +2174,243 @@ document.addEventListener("tabloza:lang", () => {
   refreshAll();
 });
 
+// ==========================================================================
+// Interfaccia v3.4: pagine, barra laterale, menu, modale di conferma, avvisi
+// ==========================================================================
+const PAGES = ["status", "audio", "synth", "midi", "soundfont", "network", "system"];
+const RAIL_KEY = "tabloza-rail-collapsed";
+let currentPage = "status";
+
+function pageFromHash() {
+  const name = (window.location.hash || "").replace(/^#/, "");
+  return PAGES.includes(name) ? name : "status";
+}
+
+function showPage(name, { replace = false } = {}) {
+  if (!PAGES.includes(name)) name = "status";
+  currentPage = name;
+  document.querySelectorAll(".page").forEach((el) => {
+    el.hidden = el.dataset.page !== name;
+  });
+  document.querySelectorAll("[data-nav]").forEach((el) => {
+    if (el.dataset.nav === name) el.setAttribute("aria-current", "page");
+    else el.removeAttribute("aria-current");
+  });
+  // «Altro» acceso quando la pagina aperta sta nel suo menu
+  const inMore = ["synth", "midi", "system"].includes(name);
+  document.getElementById("tab-more")?.classList.toggle("is-active", inMore);
+  if (inMore) document.getElementById("tab-more")?.setAttribute("aria-current", "page");
+  else document.getElementById("tab-more")?.removeAttribute("aria-current");
+
+  const hash = `#${name}`;
+  if (window.location.hash !== hash) {
+    if (replace) history.replaceState(null, "", hash);
+    else history.pushState(null, "", hash);
+  }
+  const heading = document.querySelector(`.page[data-page="${name}"] h1`);
+  if (heading) document.title = `${heading.textContent} · ${t("appTitle")}`;
+  setDiagnosticsPolling(name === "system" && !document.hidden);
+  closeMenus();
+}
+
+document.querySelectorAll("[data-nav]").forEach((el) => {
+  el.addEventListener("click", () => {
+    showPage(el.dataset.nav);
+    document.getElementById("content")?.scrollTo?.(0, 0);
+    window.scrollTo({ top: 0 });
+  });
+});
+window.addEventListener("popstate", () => {
+  if (!document.getElementById("dashboard").classList.contains("hidden")) {
+    showPage(pageFromHash(), { replace: true });
+  }
+});
+document.addEventListener("visibilitychange", () => {
+  setDiagnosticsPolling(currentPage === "system" && !document.hidden);
+});
+
+// Barra laterale richiudibile (ricordata sul dispositivo)
+(function setupRail() {
+  const rail = document.getElementById("rail");
+  const btn = document.getElementById("btn-rail-toggle");
+  if (!rail || !btn) return;
+  const apply = (collapsed) => {
+    rail.dataset.collapsed = String(collapsed);
+    btn.setAttribute("aria-expanded", String(!collapsed));
+    const label = t(collapsed ? "expandMenu" : "collapseMenu");
+    btn.setAttribute("aria-label", label);
+    btn.querySelector(".nav-label").textContent = label;
+  };
+  apply(localStorage.getItem(RAIL_KEY) === "1");
+  btn.addEventListener("click", () => {
+    const collapsed = rail.dataset.collapsed !== "true";
+    localStorage.setItem(RAIL_KEY, collapsed ? "1" : "0");
+    apply(collapsed);
+  });
+  document.addEventListener("tabloza:lang", () => apply(rail.dataset.collapsed === "true"));
+})();
+
+// Menu a comparsa: account (barra superiore) e «Altro» (barra in basso)
+const MENUS = [
+  ["btn-account", "account-menu"],
+  ["tab-more", "more-menu"],
+];
+
+function closeMenus(except = null) {
+  MENUS.forEach(([btnId, menuId]) => {
+    if (menuId === except) return;
+    document.getElementById(menuId)?.classList.add("hidden");
+    document.getElementById(btnId)?.setAttribute("aria-expanded", "false");
+  });
+}
+
+MENUS.forEach(([btnId, menuId]) => {
+  const btn = document.getElementById(btnId);
+  const menu = document.getElementById(menuId);
+  if (!btn || !menu) return;
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const open = menu.classList.contains("hidden");
+    closeMenus(menuId);
+    menu.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector("button, a")?.focus();
+  });
+  menu.addEventListener("click", (e) => e.stopPropagation());
+});
+document.addEventListener("click", () => closeMenus());
+
+// Pulsante in attesa: spinner al posto dell'icona, etichetta invariata
+function setBusy(btn, busy) {
+  if (!btn) return;
+  btn.classList.toggle("is-busy", busy);
+  btn.setAttribute("aria-busy", String(busy));
+  btn.disabled = busy;
+}
+
+// Avviso breve in alto al centro (al posto di window.alert)
+function toast(message, kind = "") {
+  const region = document.getElementById("toast-region");
+  if (!region || !message) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`.trim();
+  el.textContent = message;
+  region.appendChild(el);
+  setTimeout(() => el.remove(), 4500);
+}
+
+// Conferma (al posto di window.confirm): Promise<boolean>. Esc e clic fuori annullano.
+let confirmResolve = null;
+let confirmReturnFocus = null;
+
+function confirmDialog({ title = "", body = "", ok = t("confirmOk"), cancel = t("confirmCancel"), danger = false } = {}) {
+  const overlay = document.getElementById("confirm-modal");
+  if (!overlay) return Promise.resolve(false);
+  if (confirmResolve) confirmResolve(false);
+  document.getElementById("confirm-title").textContent = title || t("confirmTitle");
+  document.getElementById("confirm-body").textContent = body;
+  const okBtn = document.getElementById("confirm-ok");
+  const cancelBtn = document.getElementById("confirm-cancel");
+  okBtn.textContent = ok;
+  okBtn.className = `btn ${danger ? "btn-danger" : "btn-primary"}`;
+  cancelBtn.textContent = cancel;
+  confirmReturnFocus = document.activeElement;
+  overlay.classList.remove("hidden");
+  cancelBtn.focus();
+  return new Promise((resolve) => {
+    confirmResolve = resolve;
+  });
+}
+
+function closeConfirm(result) {
+  document.getElementById("confirm-modal")?.classList.add("hidden");
+  const resolve = confirmResolve;
+  confirmResolve = null;
+  confirmReturnFocus?.focus?.();
+  resolve?.(result);
+}
+
+document.getElementById("confirm-ok")?.addEventListener("click", () => closeConfirm(true));
+document.getElementById("confirm-cancel")?.addEventListener("click", () => closeConfirm(false));
+document.getElementById("confirm-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "confirm-modal") closeConfirm(false);
+});
+
+document.addEventListener("keydown", (e) => {
+  const overlay = document.getElementById("confirm-modal");
+  if (overlay && !overlay.classList.contains("hidden")) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      closeConfirm(false);
+    } else if (e.key === "Tab") {
+      // focus dentro la modale
+      const items = [...overlay.querySelectorAll("button")];
+      const i = items.indexOf(document.activeElement);
+      e.preventDefault();
+      const next = e.shiftKey ? (i <= 0 ? items.length - 1 : i - 1) : (i + 1) % items.length;
+      items[next].focus();
+    }
+    return;
+  }
+  if (e.key === "Escape") closeMenus();
+});
+
+// Slider: parte riempita con l'accento (WebKit non ha ::range-progress)
+function updateRangeFill(input) {
+  const min = Number(input.min) || 0;
+  const max = Number(input.max) || 100;
+  const pct = max > min ? ((Number(input.value) - min) / (max - min)) * 100 : 0;
+  input.style.setProperty("--fill", `${Math.max(0, Math.min(100, pct))}%`);
+}
+document.querySelectorAll("input.range").forEach((input) => {
+  updateRangeFill(input);
+  input.addEventListener("input", () => updateRangeFill(input));
+});
+// Valori impostati dal codice (stato dal server): aggiorna il riempimento a ogni giro
+function refreshRangeFills() {
+  document.querySelectorAll("input.range").forEach(updateRangeFill);
+}
+
+// Accesso: mostra/nascondi password, aiuto «Password dimenticata?»
+document.getElementById("btn-login-show")?.addEventListener("click", (e) => {
+  const btn = e.currentTarget;
+  const input = document.getElementById("login-password");
+  const show = input.type === "password";
+  input.type = show ? "text" : "password";
+  btn.setAttribute("aria-pressed", String(show));
+  btn.setAttribute("aria-label", t(show ? "hidePassword" : "showPassword"));
+  btn.querySelector("use").setAttribute("href", `/static/icons.svg#i-${show ? "eye-slash" : "eye"}`);
+});
+document.getElementById("btn-login-forgot")?.addEventListener("click", (e) => {
+  const help = document.getElementById("login-help");
+  const open = help.classList.contains("hidden");
+  help.classList.toggle("hidden", !open);
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+});
+
+// Barra superiore: dispositivo raggiungibile, SoundFont attivo
+function setBarOnline(online) {
+  document.getElementById("bar-online")?.setAttribute("data-state", online ? "online" : "offline");
+  if (!online) document.getElementById("bar-host").textContent = t("barOffline");
+}
+
+function renderTopbar(s) {
+  setBarOnline(true);
+  document.getElementById("bar-host").textContent = s.hostname || t("barOnline");
+  const sf = s.soundfont || {};
+  const sfLabel = sf.loading ? sf2LoadingLabel(sf) : (sf.loaded || t("barNoSf2"));
+  document.getElementById("bar-sf2").textContent = sfLabel;
+  document.getElementById("bar-sf2-chip").title = sfLabel;
+  if (s.version) document.getElementById("bar-version").textContent = `v${s.version}`;
+  requestAnimationFrame(refreshRangeFills);
+}
+
 // --- Init ---
 async function loadFooter() {
   try {
     const v = await fetch("/api/version").then((r) => r.json());
     document.getElementById("footer-version").textContent = `v${v.version || "?"}`;
+    document.getElementById("bar-version").textContent = `v${v.version || "?"}`;
     const gh = document.getElementById("footer-github");
     if (gh && v.github) gh.href = v.github;
   } catch {

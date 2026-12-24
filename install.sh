@@ -382,6 +382,7 @@ log "Installazione comandi tabloza-test e tabloza-uninstall..."
 install -m 755 "${INSTALL_DIR}/scripts/tabloza-test.sh"      /usr/local/bin/tabloza-test
 install -m 755 "${INSTALL_DIR}/scripts/tabloza-uninstall.sh"  /usr/local/bin/tabloza-uninstall
 install -m 755 "${INSTALL_DIR}/scripts/tabloza-update.sh"    /usr/local/bin/tabloza-update
+install -m 755 "${INSTALL_DIR}/scripts/tabloza-reset-password.sh" /usr/local/bin/tabloza-reset-password
 
 # --- Servizi systemd ---
 log "Certificato TLS locale (WSS MIDI :8765)..."

@@ -233,6 +233,14 @@ Oggi FluidSynth (2.4.4, senza limiter interno) scrive direttamente su `hw:N,0`: 
 
 1. **v3.3.1** — Fase 0 + Fase 1 + Fase 2 (sicurezza e funzioni rotte) + test 7a.1–3. Primo aggiornamento via SSH.
 2. **v3.4.0** — Fase 3 + Fase 4 (design system, barra, login, responsive) + `ux-check`.
+   **Fatto (24/12/2026, branch locale):** `tokens.css` + `fonts.css` comuni a pannello, kiosk e setup-sing;
+   sprite `icons.svg` (Phosphor regular, 56 icone) al posto delle emoji anche nel kiosk; login stile Companion
+   con spiegazione della password e `sudo tabloza-reset-password`; barra superiore con striscia e chip
+   (dispositivo, SF2, versione) e menu account (lingua, guida, esci); barra laterale richiudibile ≥ 1024px,
+   barra in basso con «Altro» sotto; 7 pagine (Stato, Audio, Synth, MIDI, SoundFont, Rete, Sistema) con
+   indirizzo `#pagina`; interruttori al posto delle caselle; modale di conferma (foglio dal basso su cellulare)
+   e avvisi brevi al posto di `confirm`/`alert`; `?v=` inserito dal server; `tools/ux-check.sh` +
+   `tests/test_ux.py`. Restano per la v3.4.x: polling (Fase 5), errori del backend a codici, spagnolo (5b).
 3. **v3.4.x** — Fase 5 + Fase 6, test 7a.4–5.
 4. A ogni rilascio: checklist 7b sul Pi.
 

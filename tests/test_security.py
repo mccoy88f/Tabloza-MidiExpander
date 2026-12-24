@@ -70,6 +70,17 @@ class TestWebAuth(unittest.TestCase):
         res = self.client.get("/api/soundfonts", environ_base=LOCAL)
         self.assertEqual(res.status_code, 200)
 
+    def test_pages_get_version_in_asset_urls(self):
+        from tabloza_common import get_version
+
+        for url, env in (("/", REMOTE), ("/setup/sing", REMOTE), ("/kiosk", LOCAL)):
+            res = self.client.get(url, environ_base=env)
+            self.assertEqual(res.status_code, 200, url)
+            html = res.get_data(as_text=True)
+            self.assertNotIn("__V__", html, url)
+            self.assertIn(f"?v={get_version()}", html, url)
+            self.assertIn("no-cache", res.headers.get("Cache-Control", ""), url)
+
     def test_kiosk_from_remote_redirects_to_login(self):
         res = self.client.get("/kiosk", environ_base=REMOTE)
         self.assertEqual(res.status_code, 302)

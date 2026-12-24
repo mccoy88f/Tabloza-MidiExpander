@@ -2,32 +2,25 @@
    Tabloza MidiExpander — Kiosk Touch Interface CSS (4.3", 7", 11" & Mobile)
    ========================================================================== */
 
-@font-face { font-family: "Outfit"; font-weight: 600; font-display: swap; src: url("/static/fonts/outfit-latin-600-normal.woff2") format("woff2"); }
-@font-face { font-family: "Outfit"; font-weight: 700; font-display: swap; src: url("/static/fonts/outfit-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Outfit"; font-weight: 800; font-display: swap; src: url("/static/fonts/outfit-latin-800-normal.woff2") format("woff2"); }
-@font-face { font-family: "DM Sans"; font-weight: 400; font-display: swap; src: url("/static/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); }
-@font-face { font-family: "DM Sans"; font-weight: 500; font-display: swap; src: url("/static/fonts/dm-sans-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "DM Sans"; font-weight: 700; font-display: swap; src: url("/static/fonts/dm-sans-latin-700-normal.woff2") format("woff2"); }
-@font-face { font-family: "Chakra Petch"; font-weight: 500; font-display: swap; src: url("/static/fonts/chakra-petch-latin-500-normal.woff2") format("woff2"); }
-@font-face { font-family: "Chakra Petch"; font-weight: 600; font-display: swap; src: url("/static/fonts/chakra-petch-latin-600-normal.woff2") format("woff2"); }
+/* Font e colori: fonts.css e tokens.css (comuni con pannello e setup-sing). */
 
 /* Marchio Tabloza «On Air» (vedi style.css): nero dell'arena, verde acqua del dispositivo. */
 :root {
-  --bg-dark: #07070b;
-  --bg-card: #111118;
-  --bg-card-hover: #1a1a23;
-  --border-color: rgb(255 255 255 / 0.1);
-  --text-main: #fafafa;
-  --text-muted: rgb(228 228 231 / 0.62);
-  --accent-cyan: #2dd4bf;
-  --accent-blue: #0f766e;
-  --accent-green: #059669;
-  --accent-red: #e5364b;
-  --accent-orange: #ffc233;
-  --confetti: linear-gradient(90deg, #ff3d8b, #ffc233, #22d3ee, #7c5cff, #34d399);
-  --font-family: "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-hud: "Chakra Petch", "Outfit", system-ui, sans-serif;
+  --bg-dark: var(--tz-bg);
+  --bg-card: var(--tz-raised);
+  --bg-card-hover: var(--tz-surface-3);
+  --border-color: var(--tz-line-strong);
+  --text-main: var(--tz-fg);
+  --text-muted: var(--tz-muted);
+  --accent-cyan: var(--tz-accent);
+  --accent-blue: var(--tz-accent-solid);
+  --accent-green: var(--tz-success);
+  --accent-red: var(--tz-danger-solid);
+  --accent-orange: var(--tz-warning);
+  --confetti: var(--tz-brand-rainbow);
+  --font-family: var(--tz-font-body);
+  --font-display: var(--tz-font-display);
+  --font-hud: var(--tz-font-hud);
 }
 
 * {
@@ -143,7 +136,7 @@ html, body {
 }
 
 .status-dot.startup {
-  background-color: #8b9ab0;
+  background-color: var(--tz-subtle);
   box-shadow: none;
 }
 
@@ -291,7 +284,7 @@ input[type="range"].kiosk-slider-input {
   width: 100%;
   height: 72px;
   background-color: var(--accent-red);
-  color: #fff;
+  color: var(--tz-on-accent);
   border: none;
   border-radius: 10px;
   font-size: 16px;
@@ -338,7 +331,7 @@ input[type="range"].kiosk-slider-input {
 .kiosk-btn-primary {
   background-color: var(--accent-blue);
   border-color: var(--accent-blue);
-  color: #ffffff;
+  color: var(--tz-on-accent);
 }
 
 .kiosk-btn-danger {
@@ -348,7 +341,7 @@ input[type="range"].kiosk-slider-input {
 
 .kiosk-btn-danger:active {
   background-color: var(--accent-red);
-  color: #ffffff;
+  color: var(--tz-on-accent);
 }
 
 /* SoundFont List Scroll Container */
@@ -402,7 +395,7 @@ input[type="range"].kiosk-slider-input {
 .sf2-btn-sm.active-load {
   background-color: var(--accent-blue);
   border-color: var(--accent-blue);
-  color: #fff;
+  color: var(--tz-on-accent);
 }
 
 .sf2-btn-star {
@@ -563,32 +556,32 @@ input[type="range"].kiosk-slider-input {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #2a2a35;
+  background: var(--tz-surface-3);
   margin: 0 auto 4px auto;
   transition: background-color 0.3s, box-shadow 0.3s;
 }
 
 .act-dot.ready {
-  background-color: #34d399;
+  background-color: var(--tz-success);
   box-shadow: 0 0 6px rgba(52, 211, 153, 0.5);
   opacity: 0.7;
 }
 
 .act-dot.live {
-  background-color: #34d399;
+  background-color: var(--tz-success);
   box-shadow: 0 0 10px rgba(52, 211, 153, 0.95);
   opacity: 1;
   animation: pulse-dot 0.8s infinite alternate;
 }
 
 .act-dot.loading {
-  background-color: #ffc233;
+  background-color: var(--tz-warning);
   box-shadow: 0 0 6px rgba(255, 194, 51, 0.6);
   animation: pulse-dot 0.6s infinite alternate;
 }
 
 .act-dot.error {
-  background-color: #ef4458;
+  background-color: var(--tz-danger);
   box-shadow: 0 0 6px rgba(239, 68, 88, 0.6);
 }
 
@@ -607,8 +600,9 @@ input[type="range"].kiosk-slider-input {
 .kiosk-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.75);
-  backdrop-filter: blur(4px);
+  background: var(--tz-overlay);
+  -webkit-backdrop-filter: var(--tz-blur-veil);
+  backdrop-filter: var(--tz-blur-veil);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -754,3 +748,10 @@ html, body { overscroll-behavior: none; }
 @media (max-width: 650px) {
   .kiosk-card { flex: 0 0 auto; }
 }
+
+/* Icone Phosphor (sprite /static/icons.svg) al posto delle emoji */
+.icon { display: inline-block; width: 1.15em; height: 1.15em; flex: none; fill: currentColor; vertical-align: -0.2em; }
+.icon-tab { width: 22px; height: 22px; }
+.icon-panic { width: 24px; height: 24px; }
+.status-icon { display: inline-flex; align-items: center; }
+#pull-icon { display: inline-flex; }

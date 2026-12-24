@@ -2,456 +2,540 @@
 <html lang="it">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Tabloza MidiExpander</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
   <meta name="theme-color" content="#07070b">
   <link rel="preload" href="/static/fonts/dm-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/static/style.css?v=3.3.1">
+  <link rel="stylesheet" href="/static/fonts.css?v=__V__">
+  <link rel="stylesheet" href="/static/tokens.css?v=__V__">
+  <link rel="stylesheet" href="/static/style.css?v=__V__">
 </head>
 <body>
-  <div id="app">
-    <!-- Login -->
-    <div id="login-screen" class="screen">
-      <div class="lang-switcher">
-        <button type="button" class="lang-btn" data-lang="it" id="lang-it-login">IT</button>
-        <button type="button" class="lang-btn" data-lang="en" id="lang-en-login">EN</button>
-      </div>
-      <div class="card login-card">
-        <img src="/static/logo.svg" alt="Tabloza MidiExpander" class="brand-logo brand-logo-login" width="410" height="44">
-        <p class="subtitle" data-i18n="loginSubtitle">Pannello di controllo</p>
-        <form id="login-form">
-          <input type="password" id="login-password" data-i18n-placeholder="password" placeholder="Password" autocomplete="current-password" required>
-          <button type="submit" class="btn btn-primary" data-i18n="login">Accedi</button>
-        </form>
-        <p id="login-error" class="error hidden"></p>
-      </div>
+  <!-- ============ Accesso (stile login di Tabloza Companion: card centrata, nessuna barra) ============ -->
+  <div id="login-screen" class="login hidden">
+    <div class="login-lang" role="group" aria-label="Lingua">
+      <button type="button" class="lang-btn" data-lang="it">IT</button>
+      <button type="button" class="lang-btn" data-lang="en">EN</button>
     </div>
+    <section class="card login-card" aria-labelledby="login-title">
+      <img src="/static/logo.svg" alt="Tabloza MidiExpander" class="login-logo" width="373" height="40">
+      <h1 id="login-title" class="login-title" data-i18n="loginTitle">Accedi al tuo MidiExpander</h1>
+      <p class="login-text" data-i18n="loginExplain">È la password di questo dispositivo, non quella del tuo account Tabloza.</p>
+      <form id="login-form" class="login-form">
+        <label class="field">
+          <span class="field-label" data-i18n="password">Password</span>
+          <span class="input-wrap">
+            <input type="password" id="login-password" autocomplete="current-password" required>
+            <button type="button" class="input-icon-btn" id="btn-login-show" data-i18n-aria="showPassword" aria-label="Mostra password" aria-pressed="false">
+              <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-eye"/></svg>
+            </button>
+          </span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-login-submit">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-lock"/></svg>
+          <span data-i18n="login">Accedi</span>
+        </button>
+        <p id="login-error" class="login-error hidden" role="alert"></p>
+      </form>
+      <button type="button" class="link-btn" id="btn-login-forgot" aria-expanded="false" aria-controls="login-help" data-i18n="forgotPassword">Password dimenticata?</button>
+      <div id="login-help" class="notice notice-info login-help hidden">
+        <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-info"/></svg>
+        <div>
+          <p data-i18n="loginHelpDefault">Alla prima installazione la password è «tabloza». Si cambia da Sistema → Sicurezza.</p>
+          <p data-i18n="loginHelpReset">Se l'hai cambiata e non la ricordi, collegati al Pi via SSH e lancia:</p>
+          <code class="code-line">sudo tabloza-reset-password</code>
+          <p data-i18n="loginHelpResetAfter">La password torna «tabloza».</p>
+        </div>
+      </div>
+    </section>
+  </div>
 
-    <!-- Dashboard -->
-    <div id="dashboard" class="screen hidden">
-      <header class="header">
-        <img src="/static/logo.svg" alt="Tabloza MidiExpander" class="brand-logo" width="260" height="28">
-        <div class="header-actions">
-          <div class="lang-switcher lang-switcher-inline">
-            <button type="button" class="lang-btn" data-lang="it">IT</button>
-            <button type="button" class="lang-btn" data-lang="en">EN</button>
+  <!-- ============ Pannello ============ -->
+  <div id="dashboard" class="shell hidden">
+    <!-- Barra laterale (PC ≥ 1024px), come il pannello animatore di Tabloza -->
+    <aside class="rail" id="rail" data-collapsed="false" aria-label="Sezioni">
+      <div class="rail-panel">
+        <div class="rail-brand">
+          <img src="/static/logo.svg" alt="Tabloza MidiExpander" class="rail-logo" width="205" height="22">
+          <img src="/static/logo-mark.svg" alt="" class="rail-mark" width="32" height="32">
+        </div>
+        <nav class="rail-nav">
+          <button type="button" class="nav-item" data-nav="status"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-gauge"/></svg><span class="nav-label" data-i18n="navStatus">Stato</span></button>
+          <button type="button" class="nav-item" data-nav="audio"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-speaker"/></svg><span class="nav-label" data-i18n="navAudio">Audio</span></button>
+          <button type="button" class="nav-item" data-nav="synth"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-sliders"/></svg><span class="nav-label" data-i18n="navSynth">Synth</span></button>
+          <button type="button" class="nav-item" data-nav="midi"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-piano"/></svg><span class="nav-label" data-i18n="navMidi">MIDI</span></button>
+          <button type="button" class="nav-item" data-nav="soundfont"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-music"/></svg><span class="nav-label" data-i18n="navSoundfont">SoundFont</span></button>
+          <button type="button" class="nav-item" data-nav="network"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-wifi"/></svg><span class="nav-label" data-i18n="navNetwork">Rete</span></button>
+          <button type="button" class="nav-item" data-nav="system"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-gear"/></svg><span class="nav-label" data-i18n="navSystem">Sistema</span></button>
+        </nav>
+        <button type="button" class="nav-item rail-toggle" id="btn-rail-toggle" aria-expanded="true">
+          <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-sidebar"/></svg><span class="nav-label" data-i18n="collapseMenu">Riduci menu</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main">
+      <!-- Barra superiore a tutta larghezza -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <img src="/static/logo.svg" alt="Tabloza MidiExpander" class="topbar-logo" width="205" height="22">
+          <img src="/static/logo-mark.svg" alt="Tabloza MidiExpander" class="topbar-mark" width="28" height="28">
+          <div class="topbar-chips">
+            <span class="chip" id="bar-online" data-state="unknown"><span class="chip-dot" aria-hidden="true"></span><span id="bar-host">—</span></span>
+            <span class="chip chip-muted chip-sf2" id="bar-sf2-chip"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-music"/></svg><span id="bar-sf2">—</span></span>
+            <span class="chip chip-muted chip-version" id="bar-version">v—</span>
           </div>
-          <button id="btn-logout" class="btn btn-small" data-i18n="logout">Esci</button>
+          <div class="topbar-actions">
+            <button type="button" class="btn btn-subtle btn-icon-only" id="btn-account" aria-haspopup="menu" aria-expanded="false" aria-controls="account-menu" data-i18n-aria="accountMenu" aria-label="Menu">
+              <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-dots"/></svg>
+            </button>
+            <div class="menu hidden" id="account-menu" role="menu">
+              <div class="menu-group" role="group" aria-label="Lingua">
+                <span class="menu-label"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-translate"/></svg><span data-i18n="language">Lingua</span></span>
+                <div class="segmented">
+                  <button type="button" class="lang-btn" data-lang="it" role="menuitemradio">IT</button>
+                  <button type="button" class="lang-btn" data-lang="en" role="menuitemradio">EN</button>
+                </div>
+              </div>
+              <a class="menu-item" role="menuitem" id="menu-guide" href="https://github.com/mccoy88f/Tabloza-MidiExpander#readme" target="_blank" rel="noopener noreferrer">
+                <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-question"/></svg><span data-i18n="menuGuide">Guida</span>
+              </a>
+              <button type="button" class="menu-item menu-item-danger" role="menuitem" id="btn-logout">
+                <svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-sign-out"/></svg><span data-i18n="logout">Esci</span>
+              </button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <!-- Status -->
-      <section class="card" id="status-section">
-        <h2 data-i18n="sectionStatus">Stato</h2>
-        <div class="status-grid">
-          <div><span class="label" data-i18n="labelAddress">Indirizzo</span><span id="status-hostname">—</span></div>
-          <div><span class="label" data-i18n="labelIp">IP</span><span id="status-ip">—</span></div>
-          <div><span class="label" data-i18n="labelNetwork">Rete</span><span id="status-network">—</span></div>
-          <div><span class="label" data-i18n="labelActiveSf2">SF2 attivo</span><span id="status-sf2">—</span></div>
-          <div><span class="label" data-i18n="labelVersion">Versione</span><span id="status-version">—</span></div>
-        </div>
-        <div class="activity-meters">
-          <div class="activity-meter" id="meter-synth">
-            <span class="activity-dot" id="dot-synth"></span>
-            <div>
-              <span class="label" data-i18n="labelSynthEngine">Synth</span>
-              <span class="activity-value" id="value-synth">—</span>
+      <main class="content" id="content">
+        <!-- ===== Stato ===== -->
+        <section class="page" data-page="status" aria-labelledby="h-status">
+          <header class="page-head">
+            <h1 id="h-status" data-i18n="sectionStatus">Stato</h1>
+          </header>
+          <div class="grid grid-status">
+            <div class="card" id="status-section">
+              <h2 class="card-title" data-i18n="cardDevice">Dispositivo</h2>
+              <dl class="kv">
+                <div><dt data-i18n="labelAddress">Indirizzo</dt><dd id="status-hostname">—</dd></div>
+                <div><dt data-i18n="labelIp">IP</dt><dd id="status-ip" class="num">—</dd></div>
+                <div><dt data-i18n="labelNetwork">Rete</dt><dd id="status-network">—</dd></div>
+                <div><dt data-i18n="labelActiveSf2">SF2 attivo</dt><dd id="status-sf2">—</dd></div>
+                <div><dt data-i18n="labelVersion">Versione</dt><dd id="status-version" class="num">—</dd></div>
+              </dl>
             </div>
-          </div>
-          <div class="activity-meter" id="meter-sf2">
-            <span class="activity-dot" id="dot-sf2"></span>
-            <div>
-              <span class="label" data-i18n="labelSf2Loaded">SF2</span>
-              <span class="activity-value" id="value-sf2">—</span>
-            </div>
-          </div>
-          <div class="activity-meter" id="meter-midi-in">
-            <span class="activity-dot" id="dot-midi-in"></span>
-            <div>
-              <span class="label" data-i18n="labelMidiIn">MIDI in</span>
-              <span class="activity-value" id="value-midi-in">—</span>
-            </div>
-          </div>
-          <div class="activity-meter" id="meter-audio-out">
-            <span class="activity-dot" id="dot-audio-out"></span>
-            <div>
-              <span class="label" data-i18n="labelAudioOut">Audio out</span>
-              <span class="activity-value" id="value-audio-out">—</span>
-            </div>
-          </div>
-        </div>
-        <div class="midi-status">
-          <span class="label" data-i18n="labelMidiInputs">Connessioni</span>
-          <ul id="midi-inputs-list" class="midi-list"></ul>
-        </div>
-        <div class="midi-actions">
-          <button id="btn-audio-test" class="btn btn-secondary" data-i18n="audioTest">Test suono</button>
-          <button id="btn-jack-test" class="btn btn-secondary" data-i18n="jackTest">Test jack</button>
-          <button id="btn-midi-reset" class="btn btn-secondary" data-i18n="midiReset">MIDI Reset</button>
-          <button type="button" id="btn-midi-stop-notes" class="btn btn-secondary" data-i18n="stopNotes">Stop note</button>
-          <p id="audio-test-msg" class="msg hidden"></p>
-          <p id="midi-reset-msg" class="msg hidden"></p>
-        </div>
-      </section>
 
-      <!-- Volume -->
-      <section class="card">
-        <h2 data-i18n="sectionVolume">Volume uscita audio</h2>
-        <label class="synth-field">
-          <span class="label" data-i18n="labelOutputVolume">Volume uscita (ALSA)</span>
-          <div class="volume-row">
-            <input type="range" id="volume-slider" min="0" max="100" value="100" aria-valuemin="0" aria-valuemax="100">
-            <span id="volume-value">100</span><span class="volume-unit">%</span>
-          </div>
-        </label>
-        <label class="synth-field">
-          <span class="label" data-i18n="labelSf2Gain">Volume SoundFont</span>
-          <div class="volume-row">
-            <input type="range" id="sf2-gain-slider" min="0" max="400" step="5" value="200" aria-valuemin="0" aria-valuemax="400">
-            <span id="sf2-gain-value">2.0</span><span class="volume-unit">×</span>
-          </div>
-        </label>
-        <p class="muted synth-hint" data-i18n="sf2GainHint">Regola il guadagno del motore synth. Abbassa se alcuni SF2 suonano troppo forte rispetto ad altri.</p>
-        <label class="synth-field" for="compression-select">
-          <span class="label" data-i18n="labelCompression">Compressione</span>
-          <select id="compression-select" class="audio-device-select">
-            <option value="off" data-i18n="compressionOff">Spenta</option>
-            <option value="min" data-i18n="compressionMin">Minima</option>
-            <option value="medium" data-i18n="compressionMedium">Media</option>
-            <option value="max" data-i18n="compressionMax">Massima</option>
-          </select>
-        </label>
-        <p class="muted synth-hint" id="compression-hint" data-i18n="compressionHint">Evita che i brani «sparino» nei passaggi più forti. Il cambio fa una pausa di 2–3 secondi: meglio farlo tra un brano e l'altro.</p>
-        <p class="msg hidden" id="compression-msg" role="status" aria-live="polite"></p>
-      </section>
-
-      <!-- Audio output -->
-      <section class="card stack" id="audio-output-section">
-        <h2 data-i18n="sectionAudioOutput">Uscita audio</h2>
-        <p class="section-lead" data-i18n="audioBluetoothHint">Jack/HDMI/USB = bassa latenza. Bluetooth = ascolto opzionale (latenza più alta).</p>
-
-        <div class="field-block">
-          <p class="audio-device-current"><span class="label" data-i18n="labelAudioDevice">Dispositivo</span> <span id="audio-device-current">—</span></p>
-          <select id="audio-device-select" class="audio-device-select" aria-label="Uscita audio"></select>
-          <div class="actions-row">
-            <button type="button" id="btn-audio-refresh" class="btn btn-secondary" data-i18n="refreshAudioDevices">Aggiorna elenco</button>
-            <button type="button" id="btn-audio-apply" class="btn btn-primary" data-i18n="applyAudioDevice">Applica uscita</button>
-          </div>
-          <p id="audio-device-msg" class="msg hidden"></p>
-        </div>
-
-        <div class="bt-pair-block stack">
-          <h3 class="bt-pair-title" data-i18n="sectionBluetoothPair">Bluetooth (ascolto)</h3>
-          <p class="section-lead" data-i18n="btPairHint">Su Pi Lite senza schermo: metti cuffie/casse in modalità pairing, avvia la scansione e seleziona il dispositivo.</p>
-          <div class="actions-row">
-            <button type="button" id="btn-bt-scan" class="btn btn-secondary" data-i18n="btScan">1. Avvia scansione</button>
-            <button type="button" id="btn-bt-refresh-paired" class="btn btn-secondary" data-i18n="btRefreshPaired">Dispositivi salvati</button>
-          </div>
-          <p id="bt-pair-msg" class="msg hidden"></p>
-          <div id="bt-device-list" class="wifi-list bt-device-list"></div>
-        </div>
-      </section>
-
-      <!-- Synth engine -->
-      <section class="card console-card">
-        <details id="synth-section">
-          <summary data-i18n="sectionSynthSettings">Motore synth</summary>
-          <div class="synth-form">
-            <label class="synth-field">
-              <span class="label" data-i18n="labelAudioPreset">Preset buffer audio</span>
-              <select id="synth-preset" class="audio-device-select"></select>
-            </label>
-            <p id="synth-preset-hint" class="muted synth-hint">—</p>
-            <label class="synth-field">
-              <span class="label" data-i18n="labelPolyphony">Polifonia</span>
-              <div class="volume-row">
-                <input type="range" id="synth-polyphony" min="32" max="512" step="32" value="256">
-                <span id="synth-polyphony-value">256</span>
+            <div class="card">
+              <h2 class="card-title" data-i18n="cardActivity">Attività</h2>
+              <div class="activity-meters">
+                <div class="activity-meter" id="meter-synth">
+                  <span class="activity-dot" id="dot-synth"></span>
+                  <div><span class="label" data-i18n="labelSynthEngine">Synth</span><span class="activity-value" id="value-synth">—</span></div>
+                </div>
+                <div class="activity-meter" id="meter-sf2">
+                  <span class="activity-dot" id="dot-sf2"></span>
+                  <div><span class="label" data-i18n="labelSf2Loaded">SF2</span><span class="activity-value" id="value-sf2">—</span></div>
+                </div>
+                <div class="activity-meter" id="meter-midi-in">
+                  <span class="activity-dot" id="dot-midi-in"></span>
+                  <div><span class="label" data-i18n="labelMidiIn">MIDI in</span><span class="activity-value" id="value-midi-in">—</span></div>
+                </div>
+                <div class="activity-meter" id="meter-audio-out">
+                  <span class="activity-dot" id="dot-audio-out"></span>
+                  <div><span class="label" data-i18n="labelAudioOut">Audio out</span><span class="activity-value" id="value-audio-out">—</span></div>
+                </div>
               </div>
-            </label>
-            <div class="synth-toggles">
-              <div class="synth-effect-row">
-                <label class="synth-toggle"><input type="checkbox" id="synth-reverb" checked> <span data-i18n="labelReverb">Riverbero</span></label>
-                <details class="synth-effect-panel" id="synth-reverb-panel">
-                  <summary data-i18n="labelEffectParams">Parametri</summary>
-                  <div class="synth-effect-fields">
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelReverbRoomSize">Room size</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-reverb-room-size" min="0" max="1" step="0.001" value="0.7">
-                        <span id="synth-reverb-room-size-value">0.700</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelReverbDamp">Damp</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-reverb-damp" min="0" max="1" step="0.001" value="0.15">
-                        <span id="synth-reverb-damp-value">0.150</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelReverbWidth">Width</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-reverb-width" min="0" max="100" step="0.1" value="0.8">
-                        <span id="synth-reverb-width-value">0.800</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelReverbLevel">Level</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-reverb-level" min="0" max="1" step="0.001" value="0.5">
-                        <span id="synth-reverb-level-value">0.500</span>
-                      </div>
-                    </label>
-                  </div>
-                </details>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title" data-i18n="labelMidiInputs">Connessioni</h2>
+              <ul id="midi-inputs-list" class="midi-list"></ul>
+            </div>
+
+            <div class="card card-wide">
+              <h2 class="card-title" data-i18n="cardQuickActions">Prove rapide</h2>
+              <div class="actions-row">
+                <button id="btn-audio-test" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-play"/></svg><span data-i18n="audioTest">Test suono</span></button>
+                <button id="btn-jack-test" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-speaker"/></svg><span data-i18n="jackTest">Test jack</span></button>
+                <button id="btn-midi-reset" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-refresh"/></svg><span data-i18n="midiReset">MIDI Reset</span></button>
+                <button type="button" id="btn-midi-stop-notes" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-stop"/></svg><span data-i18n="stopNotes">Stop note</span></button>
               </div>
-              <div class="synth-effect-row">
-                <label class="synth-toggle"><input type="checkbox" id="synth-chorus" checked> <span data-i18n="labelChorus">Chorus</span></label>
-                <details class="synth-effect-panel" id="synth-chorus-panel">
-                  <summary data-i18n="labelEffectParams">Parametri</summary>
-                  <div class="synth-effect-fields">
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelChorusVoices">Voci</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-chorus-nr" min="0" max="99" step="1" value="3">
-                        <span id="synth-chorus-nr-value">3</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelChorusLevel">Level</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-chorus-level" min="0" max="10" step="0.01" value="0.6">
-                        <span id="synth-chorus-level-value">0.600</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelChorusSpeed">Speed (Hz)</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-chorus-speed" min="0.1" max="5" step="0.01" value="0.2">
-                        <span id="synth-chorus-speed-value">0.200</span>
-                      </div>
-                    </label>
-                    <label class="synth-field">
-                      <span class="label" data-i18n="labelChorusDepth">Depth</span>
-                      <div class="volume-row">
-                        <input type="range" id="synth-chorus-depth" min="0" max="256" step="0.01" value="4.25">
-                        <span id="synth-chorus-depth-value">4.250</span>
-                      </div>
-                    </label>
-                  </div>
-                </details>
+              <p id="audio-test-msg" class="msg hidden" role="status"></p>
+              <p id="midi-reset-msg" class="msg hidden" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Audio ===== -->
+        <section class="page" data-page="audio" aria-labelledby="h-audio" hidden>
+          <header class="page-head">
+            <h1 id="h-audio" data-i18n="navAudio">Audio</h1>
+          </header>
+          <div class="grid">
+            <div class="card">
+              <h2 class="card-title" data-i18n="sectionVolume">Volume uscita audio</h2>
+              <div class="setting">
+                <label class="setting-head" for="volume-slider">
+                  <span class="setting-label" data-i18n="labelOutputVolume">Volume uscita (ALSA)</span>
+                  <span class="setting-value num"><span id="volume-value">100</span><span class="unit">%</span></span>
+                </label>
+                <input type="range" id="volume-slider" class="range" min="0" max="100" value="100">
               </div>
-              <label class="synth-toggle"><input type="checkbox" id="synth-dynamic"> <span data-i18n="labelDynamicLoading">Caricamento dinamico SF2</span></label>
-            </div>
-            <div class="synth-actions">
-              <button type="button" id="btn-synth-standard" class="btn btn-secondary" data-i18n="restoreStandardPreset">Ripristina valori predefiniti</button>
-              <button type="button" id="btn-synth-apply" class="btn btn-primary" data-i18n="applySynthSettings">Applica</button>
-            </div>
-            <p id="synth-msg" class="msg hidden"></p>
-          </div>
-        </details>
-      </section>
-
-      <!-- MIDI settings -->
-      <section class="card console-card">
-        <details id="midi-section">
-          <summary data-i18n="sectionMidiSettings">Impostazioni MIDI</summary>
-          <div class="synth-form">
-            <label class="synth-field">
-              <span class="label" data-i18n="labelMidiBankSelect">Modalità banchi SoundFont</span>
-              <select id="midi-bank-select" class="audio-device-select"></select>
-            </label>
-            <p id="midi-bank-hint" class="muted synth-hint">—</p>
-            <label class="synth-toggle">
-              <input type="checkbox" id="midi-jitter-enabled" checked>
-              <span data-i18n="labelRtpJitterBuffer">Buffer anti-jitter RTP-MIDI</span>
-            </label>
-            <p id="midi-jitter-hint" class="muted synth-hint" data-i18n="midiJitterHint">Ritarda gli eventi di rete (~25 ms) per ridurre note irregolari su WiFi. Aggiunge una piccola latenza MIDI.</p>
-            <label class="synth-toggle">
-              <input type="checkbox" id="midi-rtp-timestamps-enabled" checked>
-              <span data-i18n="labelRtpTimestamps">Timestamp RTP-MIDI (rtpmidid-ts)</span>
-            </label>
-            <p id="midi-rtp-timestamps-hint" class="muted synth-hint" data-i18n="midiRtpTimestampsHint">Usa l'orologio RTP del mittente per schedulare gli eventi ALSA. Disattiva per il comportamento legacy (debug).</p>
-            <label class="synth-toggle">
-              <input type="checkbox" id="midi-sysex-auto" checked>
-              <span data-i18n="labelSysexBankAuto">Modalità banchi automatica via SysEx</span>
-            </label>
-            <p id="midi-sysex-hint" class="muted synth-hint" data-i18n="midiSysexHint">Rileva SysEx GM/GS/XG/GM2 e cambia la modalità banchi in tempo reale (come hardware). Richiede il gateway Tabloza attivo.</p>
-            <p id="midi-runtime-bank" class="muted synth-hint hidden"></p>
-            <div class="synth-actions">
-              <button type="button" id="btn-midi-apply" class="btn btn-primary" data-i18n="applyMidiSettings">Applica</button>
-            </div>
-            <p id="midi-msg" class="msg hidden"></p>
-          </div>
-        </details>
-      </section>
-
-      <!-- SoundFonts -->
-      <section class="card">
-        <div class="sf2-section-header">
-          <h2 data-i18n="sectionSoundfonts">Libreria SoundFont</h2>
-          <button type="button" id="btn-sf2-eject" class="btn btn-secondary hidden" data-i18n="ejectSf2">Espelli SF2</button>
-        </div>
-        <p id="sf2-eject-msg" class="msg hidden"></p>
-        <div id="sf2-list" class="sf2-list"></div>
-        <div class="upload-zone" id="upload-zone">
-          <p data-i18n="uploadDrag">Trascina uno o più file .sf2 qui</p>
-          <p class="muted upload-limit" data-i18n="uploadMaxSize">Max 2 GB per file · caricamento uno alla volta</p>
-          <input type="file" id="sf2-upload" accept=".sf2" multiple hidden>
-          <button type="button" class="btn btn-secondary" id="btn-choose-file" data-i18n="chooseFile">Scegli file</button>
-          <div id="upload-progress" class="progress hidden">
-            <div class="progress-bar" id="upload-progress-bar"></div>
-          </div>
-          <p id="upload-status" class="upload-status hidden"></p>
-        </div>
-      </section>
-
-      <!-- Rete -->
-      <section class="card" id="network-section">
-        <h2 data-i18n="sectionNetwork">Rete</h2>
-        <p id="network-status-badge" class="network-status-badge" aria-live="polite">—</p>
-
-        <div id="block-eth-force-direct" class="network-block">
-          <label class="synth-toggle">
-            <input type="checkbox" id="eth-force-direct">
-            <span data-i18n="labelEthForceDirect">Forza sempre Link LAN diretto</span>
-          </label>
-          <p class="muted synth-hint" data-i18n="ethForceDirectHint">Ignora il DHCP del router: qualunque cavo Ethernet collegato attiva subito 192.168.5.1, anche su una rete normale. Usalo solo con un cavo diretto Pi↔computer — su una rete condivisa con altri dispositivi crea conflitti (doppio DHCP).</p>
-          <div class="network-mode-actions">
-            <button type="button" id="btn-eth-force-direct-apply" class="btn btn-secondary" data-i18n="applyEthForceDirect">Applica</button>
-          </div>
-          <p id="eth-force-direct-msg" class="msg hidden"></p>
-        </div>
-
-        <div id="block-lan-direct" class="network-block hidden">
-          <p id="hint-lan-direct" class="muted network-hint"></p>
-          <div class="network-mode-actions">
-            <button type="button" id="btn-lan-direct-start" class="btn btn-secondary" data-i18n="startLanDirect">Avvia link LAN diretto</button>
-            <button type="button" id="btn-lan-direct-stop" class="btn btn-secondary hidden" data-i18n="stopLanDirect">Termina link LAN diretto</button>
-          </div>
-          <p id="lan-direct-msg" class="msg hidden"></p>
-        </div>
-
-        <div id="block-hotspot" class="network-block hidden">
-          <p id="hint-hotspot" class="muted network-hint"></p>
-          <div class="wifi-hotspot-actions">
-            <button type="button" id="btn-hotspot-start" class="btn btn-secondary" data-i18n="startHotspot">Avvia hotspot</button>
-            <button type="button" id="btn-hotspot-stop" class="btn btn-secondary hidden" data-i18n="stopHotspot">Spegni hotspot</button>
-          </div>
-        </div>
-
-        <div id="block-wifi-saved" class="network-block">
-          <h3 class="bt-pair-title" data-i18n="sectionSavedWifi">Reti Wi-Fi Salvate</h3>
-          <div id="wifi-saved-list" class="wifi-list"></div>
-        </div>
-
-        <div id="block-wifi-client" class="network-block">
-          <p id="hint-wifi" class="muted network-hint"></p>
-          <button id="btn-wifi-scan" class="btn btn-secondary" data-i18n="scanNetworks">Scansiona reti</button>
-          <p id="wifi-msg" class="msg hidden"></p>
-          <div id="wifi-list" class="wifi-list"></div>
-        </div>
-
-        <div id="block-wifi-power" class="network-block hidden">
-          <p id="hint-wifi-power" class="muted network-hint"></p>
-          <div class="network-mode-actions">
-            <button type="button" id="btn-wifi-disable" class="btn btn-secondary" data-i18n="disableWifi">Disattiva WiFi</button>
-            <button type="button" id="btn-wifi-enable" class="btn btn-secondary hidden" data-i18n="enableWifi">Attiva WiFi</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Diagnostica -->
-      <section class="card console-card">
-        <details id="diagnostics-section">
-          <summary data-i18n="sectionDiagnostics">Diagnostica</summary>
-          <div class="device-stats" aria-live="polite">
-            <div class="device-metric">
-              <div class="device-metric-header">
-                <span class="label" data-i18n="deviceRam">RAM</span>
-                <span id="device-ram-value" class="device-metric-value">—</span>
+              <div class="setting">
+                <label class="setting-head" for="sf2-gain-slider">
+                  <span class="setting-label" data-i18n="labelSf2Gain">Volume SoundFont</span>
+                  <span class="setting-value num"><span id="sf2-gain-value">2.0</span><span class="unit">×</span></span>
+                </label>
+                <input type="range" id="sf2-gain-slider" class="range" min="0" max="400" step="5" value="200">
+                <p class="hint" data-i18n="sf2GainHint">Regola il guadagno del motore synth. Abbassa se alcuni SF2 suonano troppo forte rispetto ad altri.</p>
               </div>
-              <div class="metric-bar"><div id="device-ram-bar" class="metric-bar-fill"></div></div>
-              <p id="device-ram-detail" class="device-metric-detail muted">—</p>
-            </div>
-            <div class="device-metric">
-              <div class="device-metric-header">
-                <span class="label" data-i18n="deviceCpu">CPU</span>
-                <span id="device-cpu-value" class="device-metric-value">—</span>
+              <div class="setting">
+                <label class="setting-head" for="compression-select">
+                  <span class="setting-label" data-i18n="labelCompression">Compressione</span>
+                </label>
+                <select id="compression-select" class="select">
+                  <option value="off" data-i18n="compressionOff">Spenta</option>
+                  <option value="min" data-i18n="compressionMin">Minima</option>
+                  <option value="medium" data-i18n="compressionMedium">Media</option>
+                  <option value="max" data-i18n="compressionMax">Massima</option>
+                </select>
+                <p class="hint" id="compression-hint" data-i18n="compressionHint">Evita che i brani «sparino» nei passaggi più forti. Il cambio fa una pausa di 2–3 secondi: meglio farlo tra un brano e l'altro.</p>
+                <p class="msg hidden" id="compression-msg" role="status" aria-live="polite"></p>
               </div>
-              <div class="metric-bar"><div id="device-cpu-bar" class="metric-bar-fill"></div></div>
-              <p id="device-cpu-detail" class="device-metric-detail muted">—</p>
             </div>
-            <div class="device-metric">
-              <div class="device-metric-header">
-                <span class="label" data-i18n="deviceDisk">Disco</span>
-                <span id="device-disk-value" class="device-metric-value">—</span>
-              </div>
-              <div class="metric-bar"><div id="device-disk-bar" class="metric-bar-fill"></div></div>
-              <p id="device-disk-detail" class="device-metric-detail muted">—</p>
-            </div>
-            <div class="device-metric device-metric-inline">
-              <span class="label" data-i18n="deviceTemperature">Temperatura</span>
-              <span id="device-temp-value" class="device-metric-value">—</span>
-            </div>
-          </div>
-          <div class="device-actions">
-            <button type="button" id="btn-check-update" class="btn btn-secondary" data-i18n="checkUpdates">Verifica aggiornamenti</button>
-            <button type="button" id="btn-restart-software" class="btn btn-secondary" data-i18n="restartSoftware">Riavvia software</button>
-            <button type="button" id="btn-device-reboot" class="btn btn-secondary" data-i18n="rebootDevice">Riavvia dispositivo</button>
-            <button type="button" id="btn-device-shutdown" class="btn btn-secondary btn-danger" data-i18n="shutdownDevice">Spegni dispositivo</button>
-            <p id="update-msg" class="msg hidden"></p>
-            <p id="device-power-msg" class="msg hidden"></p>
-          </div>
-          <div class="diagnostics-console">
-            <div class="console-toolbar">
-              <span class="label" data-i18n="sectionConsole">Console eventi</span>
-              <button type="button" id="btn-console-clear" class="btn btn-small btn-secondary" data-i18n="consoleClear">Svuota</button>
-              <span class="console-hint muted" data-i18n="consoleHint">Aggiornamento automatico mentre aperta</span>
-            </div>
-            <pre id="console-output" class="console-output" aria-live="polite"></pre>
-          </div>
-        </details>
-      </section>
 
-      <!-- Security -->
-      <section class="card console-card">
-        <details id="security-section">
-          <summary data-i18n="sectionSecurity">Sicurezza</summary>
-          <form id="change-password-form">
-            <input type="password" id="current-password" data-i18n-placeholder="currentPassword" placeholder="Password attuale" required>
-            <input type="password" id="new-password" data-i18n-placeholder="newPassword" placeholder="Nuova password" required>
-            <button type="submit" class="btn btn-secondary" data-i18n="changePassword">Cambia password</button>
-          </form>
-          <p id="password-msg" class="msg hidden"></p>
-        </details>
-      </section>
+            <div class="card" id="audio-output-section">
+              <h2 class="card-title" data-i18n="sectionAudioOutput">Uscita audio</h2>
+              <p class="lead" data-i18n="audioBluetoothHint">Jack/HDMI/USB = bassa latenza. Bluetooth = ascolto opzionale (latenza più alta).</p>
+              <div class="setting">
+                <label class="setting-head" for="audio-device-select">
+                  <span class="setting-label" data-i18n="labelAudioDevice">Dispositivo</span>
+                  <span class="setting-value" id="audio-device-current">—</span>
+                </label>
+                <select id="audio-device-select" class="select"></select>
+                <div class="actions-row">
+                  <button type="button" id="btn-audio-refresh" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-refresh"/></svg><span data-i18n="refreshAudioDevices">Aggiorna elenco</span></button>
+                  <button type="button" id="btn-audio-apply" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-check"/></svg><span data-i18n="applyAudioDevice">Applica uscita</span></button>
+                </div>
+                <p id="audio-device-msg" class="msg hidden" role="status"></p>
+              </div>
+
+              <div class="subsection">
+                <h3 class="subsection-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-bluetooth"/></svg><span data-i18n="sectionBluetoothPair">Bluetooth (ascolto)</span></h3>
+                <p class="hint" data-i18n="btPairHint">Su Pi Lite senza schermo: metti cuffie/casse in modalità pairing, avvia la scansione e seleziona il dispositivo.</p>
+                <div class="actions-row">
+                  <button type="button" id="btn-bt-scan" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg><span data-i18n="btScan">1. Avvia scansione</span></button>
+                  <button type="button" id="btn-bt-refresh-paired" class="btn btn-secondary"><span data-i18n="btRefreshPaired">Dispositivi salvati</span></button>
+                </div>
+                <p id="bt-pair-msg" class="msg hidden" role="status"></p>
+                <div id="bt-device-list" class="list bt-device-list"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Synth ===== -->
+        <section class="page" data-page="synth" aria-labelledby="h-synth" hidden>
+          <header class="page-head">
+            <h1 id="h-synth" data-i18n="sectionSynthSettings">Motore synth</h1>
+          </header>
+          <div class="grid">
+            <div class="card" id="synth-section">
+              <h2 class="card-title" data-i18n="cardSynthEngine">Motore e buffer</h2>
+              <div class="setting">
+                <label class="setting-head" for="synth-preset"><span class="setting-label" data-i18n="labelAudioPreset">Preset buffer audio</span></label>
+                <select id="synth-preset" class="select"></select>
+                <p id="synth-preset-hint" class="hint">—</p>
+              </div>
+              <div class="setting">
+                <label class="setting-head" for="synth-polyphony">
+                  <span class="setting-label" data-i18n="labelPolyphony">Polifonia</span>
+                  <span class="setting-value num" id="synth-polyphony-value">256</span>
+                </label>
+                <input type="range" id="synth-polyphony" class="range" min="32" max="512" step="32" value="256">
+              </div>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelDynamicLoading">Caricamento dinamico SF2</span>
+                <input type="checkbox" role="switch" class="switch" id="synth-dynamic">
+              </label>
+              <div class="actions-row actions-end">
+                <button type="button" id="btn-synth-standard" class="btn btn-secondary"><span data-i18n="restoreStandardPreset">Ripristina valori predefiniti</span></button>
+                <button type="button" id="btn-synth-apply" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-check"/></svg><span data-i18n="applySynthSettings">Applica</span></button>
+              </div>
+              <p id="synth-msg" class="msg hidden" role="status"></p>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title" data-i18n="cardEffects">Effetti</h2>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelReverb">Riverbero</span>
+                <input type="checkbox" role="switch" class="switch" id="synth-reverb" checked>
+              </label>
+              <details class="disclosure" id="synth-reverb-panel">
+                <summary><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-caret-down"/></svg><span data-i18n="labelEffectParams">Parametri</span></summary>
+                <div class="disclosure-body">
+                  <div class="setting"><label class="setting-head" for="synth-reverb-room-size"><span class="setting-label" data-i18n="labelReverbRoomSize">Room size</span><span class="setting-value num" id="synth-reverb-room-size-value">0.700</span></label><input type="range" id="synth-reverb-room-size" class="range" min="0" max="1" step="0.001" value="0.7"></div>
+                  <div class="setting"><label class="setting-head" for="synth-reverb-damp"><span class="setting-label" data-i18n="labelReverbDamp">Damp</span><span class="setting-value num" id="synth-reverb-damp-value">0.150</span></label><input type="range" id="synth-reverb-damp" class="range" min="0" max="1" step="0.001" value="0.15"></div>
+                  <div class="setting"><label class="setting-head" for="synth-reverb-width"><span class="setting-label" data-i18n="labelReverbWidth">Width</span><span class="setting-value num" id="synth-reverb-width-value">0.800</span></label><input type="range" id="synth-reverb-width" class="range" min="0" max="100" step="0.1" value="0.8"></div>
+                  <div class="setting"><label class="setting-head" for="synth-reverb-level"><span class="setting-label" data-i18n="labelReverbLevel">Level</span><span class="setting-value num" id="synth-reverb-level-value">0.500</span></label><input type="range" id="synth-reverb-level" class="range" min="0" max="1" step="0.001" value="0.5"></div>
+                </div>
+              </details>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelChorus">Chorus</span>
+                <input type="checkbox" role="switch" class="switch" id="synth-chorus" checked>
+              </label>
+              <details class="disclosure" id="synth-chorus-panel">
+                <summary><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-caret-down"/></svg><span data-i18n="labelEffectParams">Parametri</span></summary>
+                <div class="disclosure-body">
+                  <div class="setting"><label class="setting-head" for="synth-chorus-nr"><span class="setting-label" data-i18n="labelChorusVoices">Voci</span><span class="setting-value num" id="synth-chorus-nr-value">3</span></label><input type="range" id="synth-chorus-nr" class="range" min="0" max="99" step="1" value="3"></div>
+                  <div class="setting"><label class="setting-head" for="synth-chorus-level"><span class="setting-label" data-i18n="labelChorusLevel">Level</span><span class="setting-value num" id="synth-chorus-level-value">0.600</span></label><input type="range" id="synth-chorus-level" class="range" min="0" max="10" step="0.01" value="0.6"></div>
+                  <div class="setting"><label class="setting-head" for="synth-chorus-speed"><span class="setting-label" data-i18n="labelChorusSpeed">Speed (Hz)</span><span class="setting-value num" id="synth-chorus-speed-value">0.200</span></label><input type="range" id="synth-chorus-speed" class="range" min="0.1" max="5" step="0.01" value="0.2"></div>
+                  <div class="setting"><label class="setting-head" for="synth-chorus-depth"><span class="setting-label" data-i18n="labelChorusDepth">Depth</span><span class="setting-value num" id="synth-chorus-depth-value">4.250</span></label><input type="range" id="synth-chorus-depth" class="range" min="0" max="256" step="0.01" value="4.25"></div>
+                </div>
+              </details>
+              <p class="hint" data-i18n="effectsApplyHint">Gli effetti si salvano con «Applica» nella scheda Motore e buffer.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== MIDI ===== -->
+        <section class="page" data-page="midi" aria-labelledby="h-midi" hidden>
+          <header class="page-head">
+            <h1 id="h-midi" data-i18n="sectionMidiSettings">Impostazioni MIDI</h1>
+          </header>
+          <div class="grid">
+            <div class="card" id="midi-section">
+              <div class="setting">
+                <label class="setting-head" for="midi-bank-select"><span class="setting-label" data-i18n="labelMidiBankSelect">Modalità banchi SoundFont</span></label>
+                <select id="midi-bank-select" class="select"></select>
+                <p id="midi-bank-hint" class="hint">—</p>
+              </div>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelSysexBankAuto">Modalità banchi automatica via SysEx</span>
+                <input type="checkbox" role="switch" class="switch" id="midi-sysex-auto" checked>
+              </label>
+              <p id="midi-sysex-hint" class="hint" data-i18n="midiSysexHint">Rileva SysEx GM/GS/XG/GM2 e cambia la modalità banchi in tempo reale (come hardware). Richiede il gateway Tabloza attivo.</p>
+              <p id="midi-runtime-bank" class="hint hidden"></p>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelRtpJitterBuffer">Buffer anti-jitter RTP-MIDI</span>
+                <input type="checkbox" role="switch" class="switch" id="midi-jitter-enabled" checked>
+              </label>
+              <p id="midi-jitter-hint" class="hint" data-i18n="midiJitterHint">Ritarda gli eventi di rete (~25 ms) per ridurre note irregolari su WiFi. Aggiunge una piccola latenza MIDI.</p>
+              <label class="switch-row">
+                <span class="setting-label" data-i18n="labelRtpTimestamps">Timestamp RTP-MIDI (rtpmidid-ts)</span>
+                <input type="checkbox" role="switch" class="switch" id="midi-rtp-timestamps-enabled" checked>
+              </label>
+              <p id="midi-rtp-timestamps-hint" class="hint" data-i18n="midiRtpTimestampsHint">Usa l'orologio RTP del mittente per schedulare gli eventi ALSA. Disattiva per il comportamento legacy (debug).</p>
+              <div class="actions-row actions-end">
+                <button type="button" id="btn-midi-apply" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-check"/></svg><span data-i18n="applyMidiSettings">Applica</span></button>
+              </div>
+              <p id="midi-msg" class="msg hidden" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== SoundFont ===== -->
+        <section class="page" data-page="soundfont" aria-labelledby="h-soundfont" hidden>
+          <header class="page-head">
+            <h1 id="h-soundfont" data-i18n="sectionSoundfonts">Libreria SoundFont</h1>
+            <button type="button" id="btn-sf2-eject" class="btn btn-secondary hidden"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-eject"/></svg><span data-i18n="ejectSf2">Espelli SF2</span></button>
+          </header>
+          <p id="sf2-eject-msg" class="msg hidden" role="status"></p>
+          <div class="grid grid-sf2">
+            <div class="card card-flush">
+              <div id="sf2-list" class="list sf2-list"></div>
+            </div>
+            <div class="card upload-zone" id="upload-zone">
+              <svg class="icon icon-xl" aria-hidden="true"><use href="/static/icons.svg#i-upload"/></svg>
+              <p data-i18n="uploadDrag">Trascina uno o più file .sf2 qui</p>
+              <p class="hint upload-limit" data-i18n="uploadMaxSize">Max 2 GB per file · caricamento uno alla volta</p>
+              <input type="file" id="sf2-upload" accept=".sf2" multiple hidden>
+              <button type="button" class="btn btn-secondary" id="btn-choose-file"><span data-i18n="chooseFile">Scegli file</span></button>
+              <div id="upload-progress" class="progress hidden"><div class="progress-bar" id="upload-progress-bar"></div></div>
+              <p id="upload-status" class="upload-status hidden" role="status"></p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Rete ===== -->
+        <section class="page" data-page="network" aria-labelledby="h-network" hidden>
+          <header class="page-head">
+            <h1 id="h-network" data-i18n="sectionNetwork">Rete</h1>
+            <p id="network-status-badge" class="chip chip-muted network-status-badge" aria-live="polite">—</p>
+          </header>
+          <div class="grid" id="network-section">
+            <div class="card">
+              <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-wifi"/></svg><span data-i18n="cardWifi">Wi-Fi</span></h2>
+              <div id="block-wifi-client" class="block">
+                <p id="hint-wifi" class="hint"></p>
+                <button id="btn-wifi-scan" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-search"/></svg><span data-i18n="scanNetworks">Scansiona reti</span></button>
+                <p id="wifi-msg" class="msg hidden" role="status"></p>
+                <div id="wifi-list" class="list"></div>
+              </div>
+              <div id="block-wifi-saved" class="block">
+                <h3 class="subsection-title" data-i18n="sectionSavedWifi">Reti Wi-Fi Salvate</h3>
+                <div id="wifi-saved-list" class="list"></div>
+              </div>
+              <div id="block-wifi-power" class="block hidden">
+                <p id="hint-wifi-power" class="hint"></p>
+                <div class="actions-row">
+                  <button type="button" id="btn-wifi-disable" class="btn btn-secondary"><span data-i18n="disableWifi">Disattiva WiFi</span></button>
+                  <button type="button" id="btn-wifi-enable" class="btn btn-secondary hidden"><span data-i18n="enableWifi">Attiva WiFi</span></button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-ethernet"/></svg><span data-i18n="cardDirect">Collegamento diretto</span></h2>
+              <div id="block-hotspot" class="block hidden">
+                <p id="hint-hotspot" class="hint"></p>
+                <div class="actions-row">
+                  <button type="button" id="btn-hotspot-start" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-broadcast"/></svg><span data-i18n="startHotspot">Avvia hotspot</span></button>
+                  <button type="button" id="btn-hotspot-stop" class="btn btn-secondary hidden"><span data-i18n="stopHotspot">Spegni hotspot</span></button>
+                </div>
+              </div>
+              <div id="block-lan-direct" class="block hidden">
+                <p id="hint-lan-direct" class="hint"></p>
+                <div class="actions-row">
+                  <button type="button" id="btn-lan-direct-start" class="btn btn-secondary"><span data-i18n="startLanDirect">Avvia link LAN diretto</span></button>
+                  <button type="button" id="btn-lan-direct-stop" class="btn btn-secondary hidden"><span data-i18n="stopLanDirect">Termina link LAN diretto</span></button>
+                </div>
+                <p id="lan-direct-msg" class="msg hidden" role="status"></p>
+              </div>
+              <div id="block-eth-force-direct" class="block">
+                <label class="switch-row">
+                  <span class="setting-label" data-i18n="labelEthForceDirect">Forza sempre Link LAN diretto</span>
+                  <input type="checkbox" role="switch" class="switch" id="eth-force-direct">
+                </label>
+                <p class="hint" data-i18n="ethForceDirectHint">Ignora il DHCP del router: qualunque cavo Ethernet collegato attiva subito 192.168.5.1, anche su una rete normale. Usalo solo con un cavo diretto Pi↔computer — su una rete condivisa con altri dispositivi crea conflitti (doppio DHCP).</p>
+                <div class="actions-row">
+                  <button type="button" id="btn-eth-force-direct-apply" class="btn btn-secondary"><span data-i18n="applyEthForceDirect">Applica</span></button>
+                </div>
+                <p id="eth-force-direct-msg" class="msg hidden" role="status"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== Sistema ===== -->
+        <section class="page" data-page="system" aria-labelledby="h-system" hidden>
+          <header class="page-head">
+            <h1 id="h-system" data-i18n="navSystem">Sistema</h1>
+          </header>
+          <div class="grid">
+            <div class="card" id="diagnostics-section">
+              <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-cpu"/></svg><span data-i18n="sectionDiagnostics">Diagnostica</span></h2>
+              <div class="device-stats" aria-live="polite">
+                <div class="device-metric">
+                  <div class="device-metric-header"><span class="label" data-i18n="deviceRam">RAM</span><span id="device-ram-value" class="device-metric-value num">—</span></div>
+                  <div class="metric-bar"><div id="device-ram-bar" class="metric-bar-fill"></div></div>
+                  <p id="device-ram-detail" class="device-metric-detail">—</p>
+                </div>
+                <div class="device-metric">
+                  <div class="device-metric-header"><span class="label" data-i18n="deviceCpu">CPU</span><span id="device-cpu-value" class="device-metric-value num">—</span></div>
+                  <div class="metric-bar"><div id="device-cpu-bar" class="metric-bar-fill"></div></div>
+                  <p id="device-cpu-detail" class="device-metric-detail">—</p>
+                </div>
+                <div class="device-metric">
+                  <div class="device-metric-header"><span class="label" data-i18n="deviceDisk">Disco</span><span id="device-disk-value" class="device-metric-value num">—</span></div>
+                  <div class="metric-bar"><div id="device-disk-bar" class="metric-bar-fill"></div></div>
+                  <p id="device-disk-detail" class="device-metric-detail">—</p>
+                </div>
+                <div class="device-metric device-metric-inline">
+                  <span class="label" data-i18n="deviceTemperature">Temperatura</span>
+                  <span id="device-temp-value" class="device-metric-value num">—</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-power"/></svg><span data-i18n="cardMaintenance">Aggiornamenti e alimentazione</span></h2>
+              <div class="actions-col">
+                <button type="button" id="btn-check-update" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-download"/></svg><span data-i18n="checkUpdates">Verifica aggiornamenti</span></button>
+                <button type="button" id="btn-restart-software" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-refresh"/></svg><span data-i18n="restartSoftware">Riavvia software</span></button>
+                <button type="button" id="btn-device-reboot" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-power"/></svg><span data-i18n="rebootDevice">Riavvia dispositivo</span></button>
+                <button type="button" id="btn-device-shutdown" class="btn btn-danger"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-power"/></svg><span data-i18n="shutdownDevice">Spegni dispositivo</span></button>
+              </div>
+              <p id="update-msg" class="msg hidden" role="status"></p>
+              <p id="device-power-msg" class="msg hidden" role="status"></p>
+            </div>
+
+            <div class="card" id="security-section">
+              <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-shield"/></svg><span data-i18n="sectionSecurity">Sicurezza</span></h2>
+              <p class="hint" data-i18n="securityHint">Password del pannello di questo MidiExpander. Se la dimentichi: sudo tabloza-reset-password via SSH.</p>
+              <form id="change-password-form" class="form-stack">
+                <label class="field"><span class="field-label" data-i18n="currentPassword">Password attuale</span><input type="password" id="current-password" autocomplete="current-password" required></label>
+                <label class="field"><span class="field-label" data-i18n="newPassword">Nuova password</span><input type="password" id="new-password" autocomplete="new-password" minlength="4" required></label>
+                <button type="submit" class="btn btn-secondary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-key"/></svg><span data-i18n="changePassword">Cambia password</span></button>
+              </form>
+              <p id="password-msg" class="msg hidden" role="status"></p>
+            </div>
+
+            <div class="card card-wide">
+              <div class="card-title-row">
+                <h2 class="card-title"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-terminal"/></svg><span data-i18n="sectionConsole">Console eventi</span></h2>
+                <button type="button" id="btn-console-clear" class="btn btn-subtle btn-sm"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-trash"/></svg><span data-i18n="consoleClear">Svuota</span></button>
+              </div>
+              <p class="hint" data-i18n="consoleHint">Aggiornamento automatico mentre aperta</p>
+              <pre id="console-output" class="console-output" aria-live="polite"></pre>
+            </div>
+          </div>
+        </section>
+
+        <footer class="app-footer">
+          <span id="footer-version" class="num">v—</span>
+          <span aria-hidden="true">·</span>
+          <a id="footer-github" href="https://github.com/mccoy88f/Tabloza-MidiExpander" target="_blank" rel="noopener noreferrer" data-i18n="footerCredits">mccoy88f</a>
+        </footer>
+      </main>
     </div>
+
+    <!-- Barra in basso (cellulare < 1024px) -->
+    <nav class="tabbar" aria-label="Sezioni">
+      <button type="button" class="tab" data-nav="status"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-gauge"/></svg><span data-i18n="navStatus">Stato</span></button>
+      <button type="button" class="tab" data-nav="audio"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-speaker"/></svg><span data-i18n="navAudio">Audio</span></button>
+      <button type="button" class="tab" data-nav="soundfont"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-music"/></svg><span data-i18n="navSoundfont">SoundFont</span></button>
+      <button type="button" class="tab" data-nav="network"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-wifi"/></svg><span data-i18n="navNetwork">Rete</span></button>
+      <button type="button" class="tab" id="tab-more" aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-dots"/></svg><span data-i18n="navMore">Altro</span></button>
+      <div class="menu menu-up hidden" id="more-menu" role="menu">
+        <button type="button" class="menu-item" role="menuitem" data-nav="synth"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-sliders"/></svg><span data-i18n="navSynth">Synth</span></button>
+        <button type="button" class="menu-item" role="menuitem" data-nav="midi"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-piano"/></svg><span data-i18n="navMidi">MIDI</span></button>
+        <button type="button" class="menu-item" role="menuitem" data-nav="system"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-gear"/></svg><span data-i18n="navSystem">Sistema</span></button>
+      </div>
+    </nav>
   </div>
 
-  <footer class="app-footer">
-    <span id="footer-version">v—</span>
-    <span class="footer-sep">·</span>
-    <a id="footer-github" href="https://github.com/mccoy88f/Tabloza-MidiExpander" target="_blank" rel="noopener noreferrer" data-i18n="footerCredits">mccoy88f</a>
-  </footer>
-
+  <!-- Aggiornamento offline da ZIP -->
   <div id="update-network-modal" class="modal-overlay hidden">
-    <div class="modal-box">
-      <h3 data-i18n="updateNetworkModalTitle">Nessuna connessione a Internet</h3>
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="update-network-title">
+      <h3 id="update-network-title" class="modal-title" data-i18n="updateNetworkModalTitle">Nessuna connessione a Internet</h3>
       <p data-i18n="updateNetworkModalBody">Il dispositivo non riesce a raggiungere GitHub per verificare gli aggiornamenti. Se hai scaricato manualmente lo ZIP del progetto, puoi caricarlo qui per aggiornare senza rete.</p>
-      <p class="muted" data-i18n="updateNetworkModalHint">Scarica lo ZIP dalla pagina GitHub del progetto (branch main) con «Code → Download ZIP». Viene aggiornato solo il codice: eventuali nuove dipendenze di sistema richiederanno comunque una connessione in futuro.</p>
+      <p class="hint" data-i18n="updateNetworkModalHint">Scarica lo ZIP dalla pagina GitHub del progetto (branch main) con «Code → Download ZIP». Viene aggiornato solo il codice: eventuali nuove dipendenze di sistema richiederanno comunque una connessione in futuro.</p>
       <input type="file" id="update-zip-input" accept=".zip">
-      <p id="update-zip-msg" class="msg hidden"></p>
+      <p id="update-zip-msg" class="msg hidden" role="status"></p>
       <div class="modal-actions">
-        <button type="button" id="btn-update-zip-upload" class="btn btn-primary" data-i18n="updateZipUpload">Carica e aggiorna</button>
-        <button type="button" id="btn-update-zip-cancel" class="btn btn-secondary" data-i18n="updateZipCancel">Annulla</button>
+        <button type="button" id="btn-update-zip-cancel" class="btn btn-secondary"><span data-i18n="updateZipCancel">Annulla</span></button>
+        <button type="button" id="btn-update-zip-upload" class="btn btn-primary"><svg class="icon" aria-hidden="true"><use href="/static/icons.svg#i-upload"/></svg><span data-i18n="updateZipUpload">Carica e aggiorna</span></button>
       </div>
     </div>
   </div>
 
-  <script src="/static/i18n.js?v=3.3.1"></script>
-  <script src="/static/app.js?v=3.3.1"></script>
+  <!-- Conferme (al posto di window.confirm) e avvisi brevi -->
+  <div id="confirm-modal" class="modal-overlay hidden">
+    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+      <h3 id="confirm-title" class="modal-title"></h3>
+      <p id="confirm-body"></p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-cancel" class="btn btn-secondary"></button>
+        <button type="button" id="confirm-ok" class="btn btn-primary"></button>
+      </div>
+    </div>
+  </div>
+  <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+
+  <script src="/static/i18n.js?v=__V__"></script>
+  <script src="/static/app.js?v=__V__"></script>
 </body>
 </html>

@@ -5,22 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tabloza MidiExpander — Setup Tabloza Sing</title>
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/fonts.css?v=__V__">
+  <link rel="stylesheet" href="/static/tokens.css?v=__V__">
   <style>
-    @font-face { font-family: "Outfit"; font-weight: 800; src: url("/static/fonts/outfit-latin-800-normal.woff2") format("woff2"); }
-    @font-face { font-family: "DM Sans"; font-weight: 400; src: url("/static/fonts/dm-sans-latin-400-normal.woff2") format("woff2"); }
-    @font-face { font-family: "DM Sans"; font-weight: 700; src: url("/static/fonts/dm-sans-latin-700-normal.woff2") format("woff2"); }
-    body { font-family: "DM Sans", system-ui, sans-serif; margin: 0; padding: 2rem 1rem; line-height: 1.5; color: #fafafa; background: radial-gradient(36rem 26rem at 8% -8%, rgb(45 212 191 / 0.14), transparent 70%), #07070b; min-height: 100vh; box-sizing: border-box; }
+    body { font-family: var(--tz-font-body); margin: 0; padding: 2rem 1rem; line-height: 1.5; color: var(--tz-fg); background: radial-gradient(36rem 26rem at 8% -8%, var(--tz-accent-dim), transparent 70%), var(--tz-bg); min-height: 100vh; box-sizing: border-box; }
     main { max-width: 40rem; margin: 0 auto; }
-    main::before { content: ""; display: block; height: 3px; border-radius: 2px; margin-bottom: 1.5rem; background: linear-gradient(90deg, #ff3d8b, #ffc233, #22d3ee, #7c5cff, #34d399); }
+    main::before { content: ""; display: block; height: 2px; border-radius: 2px; margin-bottom: 1.5rem; background: var(--tz-brand-rainbow); opacity: 0.7; }
     .logo { width: min(100%, 320px); height: auto; display: block; margin-bottom: 1.25rem; }
-    h1 { font-family: "Outfit", system-ui, sans-serif; font-weight: 800; letter-spacing: -0.01em; }
-    p { color: rgb(228 228 231 / 0.72); }
-    a { color: #2dd4bf; font-weight: 700; }
-    code { color: #fafafa; }
+    h1 { font-family: var(--tz-font-display); font-weight: 800; letter-spacing: -0.01em; }
+    p { color: var(--tz-muted); }
+    a { color: var(--tz-accent-fg); font-weight: 700; }
+    code { color: var(--tz-fg); }
     .buttons { display: flex; gap: 0.75rem; margin-top: 1.5rem; flex-wrap: wrap; }
-    .btn { display: inline-block; padding: 0.7rem 1.25rem; border-radius: 10px; font-weight: 700; font-size: 1rem; font-family: inherit; text-decoration: none; cursor: pointer; }
-    .btn-primary { background: #2dd4bf; color: #07070b; border: none; }
-    .btn-secondary { background: transparent; color: #2dd4bf; border: 1px solid rgb(45 212 191 / 0.5); }
+    .btn { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: var(--tz-radius); font-family: var(--tz-font-display); font-weight: 600; font-size: 0.9375rem; text-decoration: none; cursor: pointer; }
+    .btn-primary { background: var(--tz-accent-solid); color: var(--tz-on-accent); border: none; }
+    .btn-secondary { background: var(--tz-surface-2); color: var(--tz-fg); border: 1px solid var(--tz-line-strong); }
+    :focus-visible { outline: 2px solid var(--tz-focus-ring); outline-offset: 2px; }
   </style>
 </head>
 <body>

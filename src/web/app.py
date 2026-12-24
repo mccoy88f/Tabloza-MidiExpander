@@ -171,9 +171,18 @@ def require_auth(f):
     return decorated
 
 
+def _html_page(name: str):
+    """Pagina HTML con `__V__` sostituito dalla VERSION: i ?v= di CSS e JS seguono ogni rilascio."""
+    path = Path(app.static_folder) / name
+    html = path.read_text(encoding="utf-8").replace("__V__", get_version())
+    resp = app.response_class(html, mimetype="text/html")
+    resp.headers["Cache-Control"] = "no-cache"
+    return resp
+
+
 @app.route("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    return _html_page("index.html")
 
 
 @app.route("/kiosk")
@@ -186,13 +195,13 @@ def kiosk():
         session["authenticated"] = True
     elif not session.get("authenticated"):
         return redirect("/?next=/kiosk")
-    return send_from_directory(app.static_folder, "kiosk.html")
+    return _html_page("kiosk.html")
 
 
 @app.route("/setup/sing")
 def setup_sing():
     """Pagina pubblica per verificare il WebSocket MIDI (Tabloza Sing)."""
-    return send_from_directory(app.static_folder, "setup-sing.html")
+    return _html_page("setup-sing.html")
 
 
 @app.route("/static/<path:filename>")
