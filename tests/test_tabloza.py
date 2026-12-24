@@ -1199,6 +1199,18 @@ class TestWifiConnect(unittest.TestCase):
 
 
 class TestWifiPower(unittest.TestCase):
+    def setUp(self):
+        # lock in una cartella temporanea: /run/tabloza non è scrivibile senza root
+        import wifi_utils as wu
+
+        self._lock_dir = tempfile.TemporaryDirectory()
+        self._lock_patch = patch.object(wu, "WIFI_CONNECT_LOCK", os.path.join(self._lock_dir.name, "wifi-connecting"))
+        self._lock_patch.start()
+
+    def tearDown(self):
+        self._lock_patch.stop()
+        self._lock_dir.cleanup()
+
     @patch("wifi_utils._wlan_device_present", return_value=True)
     @patch("wifi_utils._active_wifi_connection", return_value="tabloza-wifi-Home")
     @patch("wifi_utils._run")
@@ -1510,6 +1522,7 @@ class TestNetworkIps(unittest.TestCase):
         mock_addrs.return_value = ["169.254.1.2", "192.168.178.143"]
         self.assertEqual(nu.get_usable_ipv4("eth0"), "192.168.178.143")
 
+    @patch("wifi_utils._wifi_radio_enabled", return_value=True)
     @patch("network_utils.get_usable_ipv4")
     @patch("network_utils.get_primary_ethernet_device")
     @patch("wifi_utils._wlan_device_present", return_value=True)
@@ -1519,7 +1532,7 @@ class TestNetworkIps(unittest.TestCase):
     @patch("wifi_utils._eth_connected", return_value=True)
     @patch("network_utils.is_lan_direct_active", return_value=False)
     def test_get_network_status_dual_ips(
-        self, _lan, _eth, _wifi_conn, _wifi_ssid, _wlan, _wlan_dev, mock_eth_dev, mock_ipv4,
+        self, _lan, _eth, _wifi_conn, _wifi_ssid, _wlan, _wlan_dev, mock_eth_dev, mock_ipv4, _radio,
     ):
         import wifi_utils as wu
 

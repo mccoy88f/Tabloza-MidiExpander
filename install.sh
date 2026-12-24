@@ -439,7 +439,7 @@ log "  WSS MIDI:  wss://${HOSTNAME}.local:8765  (setup: https://${HOSTNAME}.loca
 log "  mDNS:      ${HOSTNAME}.local"
 log "  Hotspot:   ${HOTSPOT_SSID} → http://${HOTSPOT_IP}"
 log "  Hotspot PW: ${HOTSPOT_PASSWORD}"
-log "  Web login: ${DEFAULT_PASSWORD}"
+log "  Web login: ${DEFAULT_PASSWORD} (predefinita; se l'hai cambiata resta la tua — reset: sudo tabloza-reset-password)"
 log ""
 log "  Riavvia con: sudo reboot"
 log "  Test:       sudo tabloza-test"
