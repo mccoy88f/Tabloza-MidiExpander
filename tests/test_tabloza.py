@@ -1274,6 +1274,31 @@ class TestUpdateUtils(unittest.TestCase):
         self.assertEqual(result["current_version"], "1.0.0")
 
     @patch("update_utils._run_git")
+    def test_check_never_offers_older_version(self, mock_git):
+        mock_git.side_effect = [
+            MagicMock(returncode=0),
+            MagicMock(returncode=0, stdout="aaa\n"),
+            MagicMock(returncode=0, stdout="bbb\n"),
+            MagicMock(returncode=0, stdout="4.0.2\n"),  # installata a mano
+            MagicMock(returncode=0, stdout="4.0.1\n"),  # GitHub
+        ]
+        result = self.uu.check_for_update(fetch=True)
+        self.assertFalse(result["update_available"])
+
+    @patch("update_utils._run_git")
+    def test_same_version_updates_only_if_github_ahead(self, mock_git):
+        mock_git.side_effect = [
+            MagicMock(returncode=0),
+            MagicMock(returncode=0, stdout="aaa\n"),
+            MagicMock(returncode=0, stdout="bbb\n"),
+            MagicMock(returncode=0, stdout="4.0.2\n"),
+            MagicMock(returncode=0, stdout="4.0.2\n"),
+            MagicMock(returncode=1),  # merge-base: il locale non è antenato di GitHub
+        ]
+        result = self.uu.check_for_update(fetch=True)
+        self.assertFalse(result["update_available"])
+
+    @patch("update_utils._run_git")
     def test_check_update_available(self, mock_git):
         mock_git.side_effect = [
             MagicMock(returncode=0),

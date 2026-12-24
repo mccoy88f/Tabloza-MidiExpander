@@ -123,16 +123,41 @@ def check_for_update(fetch: bool = True) -> dict:
 
     local_sha = local.stdout.strip()
     remote_sha = remote.stdout.strip()
-    update_available = local_sha != remote_sha
+    current_version = _read_version_at("HEAD")
+    remote_version = _read_version_at("origin/main")
+    update_available = _remote_is_newer(local_sha, remote_sha, current_version, remote_version)
 
     return {
         "ok": True,
         "update_available": update_available,
-        "current_version": _read_version_at("HEAD"),
-        "remote_version": _read_version_at("origin/main"),
+        "current_version": current_version,
+        "remote_version": remote_version,
         "current_commit": local_sha[:8],
         "remote_commit": remote_sha[:8],
     }
+
+
+def _version_tuple(version: str) -> tuple[int, ...] | None:
+    parts = version.strip().lstrip("v").split(".")
+    try:
+        return tuple(int(p) for p in parts)
+    except ValueError:
+        return None
+
+
+def _remote_is_newer(local_sha: str, remote_sha: str, local_version: str, remote_version: str) -> bool:
+    """True solo se GitHub ha qualcosa di più nuovo: mai proporre di tornare indietro.
+
+    Con una versione installata a mano più nuova di quella su GitHub (prova sul Pi
+    prima della pubblicazione) l'aggiornamento reinstallava la versione vecchia.
+    """
+    if local_sha == remote_sha:
+        return False
+    local_v, remote_v = _version_tuple(local_version), _version_tuple(remote_version)
+    if local_v and remote_v and local_v != remote_v:
+        return remote_v > local_v
+    # stessa versione (o illeggibile): aggiorna solo se il commit locale è un antenato di GitHub
+    return _run_git(["merge-base", "--is-ancestor", local_sha, remote_sha]).returncode == 0
 
 
 def apply_update_if_needed() -> dict:
