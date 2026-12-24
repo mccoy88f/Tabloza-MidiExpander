@@ -25,18 +25,24 @@ _fetch_repo() {
     if [[ -d "${INSTALL_DIR}/.git" ]]; then
         log "Aggiornamento ${INSTALL_DIR}..."
         git -C "${INSTALL_DIR}" checkout -f main 2>/dev/null || true
+        # Mai `rm -rf` se GitHub non risponde: senza rete il clone fallirebbe e il Pi
+        # resterebbe senza software.
         if ! git -C "${INSTALL_DIR}" fetch origin main; then
-            warn "Fetch fallito — reinstallazione pulita..."
-            rm -rf "${INSTALL_DIR}"
+            warn "Impossibile contattare GitHub — aggiornamento annullato, installazione invariata."
+            exit 1
         fi
     fi
 
     if [[ -d "${INSTALL_DIR}/.git" ]]; then
         git -C "${INSTALL_DIR}" reset --hard origin/main
         git -C "${INSTALL_DIR}" clean -fd
-    else
+    elif [[ -z "$(ls -A "${INSTALL_DIR}" 2>/dev/null)" ]]; then
         log "Clone repository..."
         git clone --depth 1 -b main "${REPO_URL}" "${INSTALL_DIR}"
+    else
+        # Installazione senza git (aggiornata da ZIP): ci pensa install.sh, che clona
+        # a parte e scambia le cartelle solo a download riuscito.
+        log "Installazione senza git: passo a install.sh"
     fi
 }
 

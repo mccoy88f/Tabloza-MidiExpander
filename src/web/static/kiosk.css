@@ -180,7 +180,7 @@ html, body {
   padding: 12px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 12px;
   overflow: hidden;
   min-height: 0;
@@ -198,6 +198,7 @@ html, body {
   overflow-y: auto;
   height: 100%;
   min-height: 0;
+  min-width: 0;
   scrollbar-width: thin;
   scrollbar-color: var(--border-color) transparent;
 }
@@ -680,3 +681,76 @@ input[type="range"].kiosk-slider-input {
 .kiosk-brand-title { font-family: var(--font-display); font-weight: 800; letter-spacing: -0.01em; }
 .btn-panic { font-family: var(--font-display); letter-spacing: 0.02em; }
 .card-title { font-family: var(--font-hud); letter-spacing: 0.12em; color: var(--accent-cyan); }
+
+/* ── Toast, modale di conferma, liste generate da kiosk.js ───────────── */
+html, body { overscroll-behavior: none; }
+
+.kiosk-toast {
+  position: fixed;
+  left: 50%;
+  top: 60px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-cyan);
+  background: var(--bg-card);
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  z-index: 1100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.kiosk-toast.visible { opacity: 1; }
+.kiosk-toast.error { border-color: var(--accent-red); }
+
+.kiosk-confirm-overlay { z-index: 1050; }
+.kiosk-modal-card { max-height: 100%; overflow-y: auto; }
+.kiosk-modal-actions .kiosk-btn { flex: 1; min-height: 44px; }
+.kiosk-btn:disabled, .sf2-btn-sm:disabled, .sf2-btn-star:disabled { opacity: 0.55; cursor: default; }
+.kiosk-btn:focus-visible, .sf2-btn-sm:focus-visible, .sf2-btn-star:focus-visible {
+  outline: 2px solid var(--accent-cyan);
+  outline-offset: 2px;
+}
+
+.status-icon { margin-right: 4px; }
+.list-empty { color: var(--text-muted); font-size: 12px; }
+.list-error { color: var(--accent-red); font-size: 12px; }
+.sf2-item-info { flex: 1; min-width: 0; padding-right: 8px; }
+.sf2-item-info .sf2-item-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sf2-active-mark { color: var(--accent-cyan); }
+.midi-source-list { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.midi-source-row { padding: 2px 0; overflow-wrap: anywhere; }
+.midi-source-row strong { color: var(--text-main); font-weight: 600; }
+
+.wizard-list { display: flex; flex-direction: column; gap: 8px; }
+.wizard-list-title { font-size: 12px; font-weight: 700; color: var(--accent-cyan); }
+.wizard-btn { font-size: 12px; justify-content: flex-start; text-align: left; min-height: 40px; overflow-wrap: anywhere; }
+.wizard-btn-lg { min-height: 52px; font-size: 14px; font-weight: 700; padding: 0 16px; }
+.wizard-sep { border: none; border-top: 1px solid var(--border-color); margin: 2px 0; }
+
+/* ── Display bassi (800×480, 480×272): scorre la pagina, non le card ─── */
+@media (max-height: 650px) {
+  .kiosk-page {
+    overflow-y: auto;
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+  .kiosk-card {
+    flex: 0 0 auto;
+    height: auto;
+    overflow: visible;
+  }
+  .kiosk-card > * { flex-shrink: 0; }
+  .sf2-scroll-list { flex: 0 0 auto; min-height: 0; overflow: visible; }
+}
+
+@media (max-width: 650px) {
+  .kiosk-card { flex: 0 0 auto; }
+}

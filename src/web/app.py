@@ -12,7 +12,7 @@ import time
 from functools import wraps
 from pathlib import Path
 
-from flask import Flask, jsonify, request, send_from_directory, session
+from flask import Flask, jsonify, redirect, request, send_from_directory, session
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from activity_status import get_audio_activity, get_midi_activity  # noqa: E402
@@ -79,6 +79,8 @@ from network_utils import (  # noqa: E402
     stop_lan_direct,
 )
 from wifi_utils import (  # noqa: E402
+    SAVED_WIFI_NOT_FOUND,
+    connect_saved_wifi_network,
     connect_wifi_network,
     delete_saved_wifi_network,
     disable_wifi,
@@ -99,6 +101,22 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 SAFE_FILENAME = re.compile(r"^[a-zA-Z0-9._\- ]+\.sf2$", re.IGNORECASE)
 
 
+def _soundfont_path(name) -> Path | None:
+    """Percorso di un SF2 della libreria, o None se il nome non è valido/esterno."""
+    if not isinstance(name, str):
+        return None
+    name = name.strip()
+    if not name or name != Path(name).name or not SAFE_FILENAME.match(name):
+        return None
+    path = SOUNDFONTS_DIR / name
+    try:
+        if path.resolve().parent != SOUNDFONTS_DIR.resolve():
+            return None
+    except OSError:
+        return None
+    return path if path.is_file() else None
+
+
 @app.after_request
 def _disable_api_cache(response):
     """Evita 301 HTTP→HTTPS in cache (v2.3) su /api/* e sulla shell HTML."""
@@ -114,11 +132,38 @@ def request_entity_too_large(_e):
     return jsonify({"error": f"File troppo grande (max {max_mb} MB)"}), 413
 
 
+LOCAL_ADDRS = ("127.0.0.1", "::1")
+
+
+def _is_local_request() -> bool:
+    """Richiesta dal Pi stesso (display kiosk collegato): unica eccezione al login."""
+    return request.remote_addr in LOCAL_ADDRS
+
+
+@app.errorhandler(Exception)
+def api_unhandled_error(exc):
+    """Errori imprevisti sulle API → JSON (prima: pagina HTML 500 che il frontend non leggeva)."""
+    from werkzeug.exceptions import HTTPException
+
+    if isinstance(exc, HTTPException):
+        if request.path.startswith("/api/"):
+            return jsonify({"error": exc.description or exc.name}), exc.code
+        return exc
+    if isinstance(exc, subprocess.TimeoutExpired):
+        log_event("web", f"Timeout comando su {request.path}: {exc.cmd!r}", "error")
+        return jsonify({"error": "Operazione scaduta: riprova", "code": "timeout"}), 504
+    app.logger.exception("Errore non gestito su %s", request.path)
+    log_event("web", f"Errore su {request.path}: {exc}", "error")
+    return jsonify({"error": "Errore interno", "code": "internal"}), 500
+
+
 def require_auth(f):
     @wraps(f)
     def decorated(*args, **kwargs):
-        # Auto-autentica se la richiesta proviene da localhost (kiosk Pi) o sessione kiosk
-        if request.remote_addr in ("127.0.0.1", "::1") or session.get("kiosk"):
+        # Solo il display collegato al Pi (localhost) entra senza password. Una sessione
+        # "kiosk" aperta da un altro dispositivo NON autentica più: prima chiunque in LAN
+        # apriva /kiosk e otteneva pieno accesso (aggiornamenti ZIP inclusi).
+        if _is_local_request():
             session["authenticated"] = True
         if not session.get("authenticated"):
             return jsonify({"error": "Non autenticato"}), 401
@@ -133,9 +178,14 @@ def index():
 
 @app.route("/kiosk")
 def kiosk():
-    """Interfaccia Touch Kiosk per display DSI 4.3" / schermi locali e mobile."""
-    session["authenticated"] = True
-    session["kiosk"] = True
+    """Interfaccia Touch Kiosk per display DSI 4.3" collegato al Pi.
+
+    Senza password solo dal Pi stesso; da altri dispositivi serve il login del pannello.
+    """
+    if _is_local_request():
+        session["authenticated"] = True
+    elif not session.get("authenticated"):
+        return redirect("/?next=/kiosk")
     return send_from_directory(app.static_folder, "kiosk.html")
 
 
@@ -185,19 +235,61 @@ def api_tls_certificate():
     )
 
 
+# Limite tentativi di login per IP: dopo LOGIN_MAX_FAILURES errori in LOGIN_WINDOW_SEC,
+# blocco crescente (30 s, 60 s, … max 15 min). In memoria: si azzera al riavvio.
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_SEC = 300
+LOGIN_MAX_BLOCK_SEC = 900
+_LOGIN_FAILURES: dict[str, dict] = {}
+
+
+def _login_blocked_for(ip: str) -> int:
+    entry = _LOGIN_FAILURES.get(ip)
+    if not entry:
+        return 0
+    remaining = int(entry.get("blocked_until", 0) - time.monotonic())
+    return max(0, remaining)
+
+
+def _record_login_failure(ip: str) -> None:
+    now = time.monotonic()
+    entry = _LOGIN_FAILURES.get(ip)
+    if not entry or now - entry["first"] > LOGIN_WINDOW_SEC:
+        entry = {"first": now, "count": 0, "blocks": 0, "blocked_until": 0.0}
+    entry["count"] += 1
+    if entry["count"] >= LOGIN_MAX_FAILURES:
+        entry["blocks"] += 1
+        entry["blocked_until"] = now + min(30 * (2 ** (entry["blocks"] - 1)), LOGIN_MAX_BLOCK_SEC)
+        entry["count"] = 0
+        entry["first"] = now
+        log_event("web", f"Login bloccato per {ip} dopo troppi tentativi", "warning")
+    _LOGIN_FAILURES[ip] = entry
+
+
 @app.route("/api/auth/login", methods=["POST"])
 def login():
+    ip = request.remote_addr or "?"
+    wait = _login_blocked_for(ip)
+    if wait:
+        return jsonify({
+            "error": f"Troppi tentativi: riprova tra {wait} s",
+            "code": "too_many_attempts",
+            "retry_after": wait,
+        }), 429
     data = request.get_json(silent=True) or {}
     password = data.get("password", "")
-    if verify_password(password):
+    if isinstance(password, str) and verify_password(password):
+        _LOGIN_FAILURES.pop(ip, None)
         session["authenticated"] = True
         return jsonify({"ok": True})
-    return jsonify({"error": "Password errata"}), 401
+    _record_login_failure(ip)
+    # 400 e non 401: il frontend tratta 401 come "sessione scaduta" e riporta al login.
+    return jsonify({"error": "Password errata", "code": "wrong_password"}), 400
 
 
 @app.route("/api/auth/logout", methods=["POST"])
 def logout():
-    session.pop("authenticated", None)
+    session.clear()
     return jsonify({"ok": True})
 
 
@@ -214,8 +306,8 @@ def api_change_password():
     new_pw = data.get("new_password", "")
     if not new_pw or len(new_pw) < 4:
         return jsonify({"error": "Nuova password troppo corta (min 4 caratteri)"}), 400
-    if not verify_password(current):
-        return jsonify({"error": "Password attuale errata"}), 401
+    if not isinstance(current, str) or not verify_password(current):
+        return jsonify({"error": "Password attuale errata", "code": "wrong_password"}), 400
     change_password(new_pw)
     return jsonify({"ok": True})
 
@@ -554,10 +646,10 @@ def api_soundfonts():
 @require_auth
 def api_select_soundfont():
     data = request.get_json(silent=True) or {}
-    name = data.get("name", "")
-    path = SOUNDFONTS_DIR / name
-    if not path.is_file():
+    path = _soundfont_path(data.get("name"))
+    if path is None:
         return jsonify({"error": "SoundFont non trovato"}), 404
+    name = path.name
     config = load_config()
     config["active_soundfont"] = name
     save_config(config)
@@ -604,10 +696,10 @@ def api_default_soundfont():
         return jsonify({"ok": True, "default": "", "previous": previous})
 
     data = request.get_json(silent=True) or {}
-    name = data.get("name", "").strip()
-    path = SOUNDFONTS_DIR / name
-    if not path.is_file():
+    path = _soundfont_path(data.get("name"))
+    if path is None:
         return jsonify({"error": "SoundFont non trovato"}), 404
+    name = path.name
     config = load_config()
     previous = resolve_default_soundfont(config)
     config = set_default_soundfont(config, name)
@@ -900,13 +992,29 @@ def api_wifi_saved():
 @require_auth
 def api_wifi_saved_delete():
     data = request.get_json(silent=True) or {}
-    ssid = (data.get("ssid") or data.get("name") or "").strip()
+    ssid = str(data.get("ssid") or data.get("name") or "").strip()
     if not ssid:
         return jsonify({"error": "SSID o nome profilo richiesto"}), 400
     ok, err = delete_saved_wifi_network(ssid)
     if not ok:
-        return jsonify({"error": err or "Eliminazione fallita"}), 500
+        status = 404 if err == SAVED_WIFI_NOT_FOUND else 500
+        return jsonify({"error": err or "Eliminazione fallita"}), status
     return jsonify({"ok": True, "saved": list_saved_wifi_networks()})
+
+
+@app.route("/api/wifi/saved/connect", methods=["POST"])
+@require_auth
+def api_wifi_saved_connect():
+    """Attiva una rete Wi-Fi salvata senza toccarne il profilo (password inclusa)."""
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name") or "").strip()
+    if not name:
+        return jsonify({"error": "Nome profilo richiesto"}), 400
+    ok, err = connect_saved_wifi_network(name)
+    if not ok:
+        status = 404 if err == SAVED_WIFI_NOT_FOUND else 500
+        return jsonify({"error": err or "Connessione fallita"}), status
+    return jsonify({"ok": True, "name": name})
 
 
 @app.route("/api/wifi/scan")

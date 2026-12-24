@@ -1,16 +1,11 @@
 /**
- * Tabloza MidiExpander — Touch Kiosk Logic (v3.2.0)
+ * Tabloza MidiExpander — Touch Kiosk Logic (display 4.3" / mobile)
  */
 
 document.addEventListener("DOMContentLoaded", () => {
   let currentTab = 0;
   const slider = document.getElementById("kiosk-slider");
   const tabBtns = document.querySelectorAll(".kiosk-tab-btn");
-
-  // Touch Swipe State
-  let startX = null;
-  let startY = null;
-  let currX = null;
 
   // Track adjustments so polling doesn't override sliders during drag
   let sf2GainAdjusting = false;
@@ -40,103 +35,208 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  // Touch Swipe Handlers
-  document.addEventListener("touchstart", (e) => {
-    startX = e.touches[0].clientX;
-    startY = e.touches[0].clientY;
-    currX = e.touches[0].clientX;
-  }, { passive: true });
+  // --- API HELPER ---
 
-  document.addEventListener("touchmove", (e) => {
-    currX = e.touches[0].clientX;
-  }, { passive: true });
-
-  document.addEventListener("touchend", (e) => {
-    if (startX === null || currX === null || startY === null) return;
-    const diffX = currX - startX;
-    const diffY = e.changedTouches[0].clientY - startY;
-
-    if (Math.abs(diffX) > 50 && Math.abs(diffX) > Math.abs(diffY) * 1.5) {
-      if (diffX < 0 && currentTab < 2) {
-        goToTab(currentTab + 1);
-      } else if (diffX > 0 && currentTab > 0) {
-        goToTab(currentTab - 1);
-      }
+  // Unico punto di accesso al server: lancia un Error con il messaggio `error`
+  // della risposta, così 401/500 non vengono mai presentati come successo.
+  async function api(path, options = {}) {
+    const init = { method: options.method || "GET", credentials: "same-origin" };
+    if (options.body !== undefined) {
+      init.headers = { "Content-Type": "application/json" };
+      init.body = JSON.stringify(options.body);
     }
-    startX = null;
-    startY = null;
-    currX = null;
+    let res;
+    try {
+      res = await fetch(path, init);
+    } catch {
+      throw new Error(t("kioskNetworkError"));
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      const err = new Error((data && data.error) || t("errorGeneric", { code: res.status }));
+      err.status = res.status;
+      throw err;
+    }
+    return data || {};
+  }
+
+  // --- TOAST ---
+
+  const toast = document.getElementById("kiosk-toast");
+  let toastTimeout = null;
+
+  function showToast(message, type = "success") {
+    if (!toast) return;
+    clearTimeout(toastTimeout);
+    toast.textContent = message;
+    toast.className = `kiosk-toast visible ${type}`;
+    toastTimeout = setTimeout(() => {
+      toast.className = "kiosk-toast";
+      toast.textContent = "";
+    }, type === "error" ? 5000 : 3000);
+  }
+
+  function showError(err) {
+    clearKioskNotification();
+    showToast((err && err.message) || t("kioskNetworkError"), "error");
+  }
+
+  // --- CONFIRM MODAL ---
+
+  const confirmModal = document.getElementById("kiosk-confirm-modal");
+  const confirmTitle = document.getElementById("kiosk-confirm-title");
+  const confirmBody = document.getElementById("kiosk-confirm-body");
+  const confirmCancel = document.getElementById("kiosk-confirm-cancel");
+  const confirmOk = document.getElementById("kiosk-confirm-ok");
+  let confirmResolve = null;
+  let confirmOpener = null;
+
+  function closeConfirm(result) {
+    if (!confirmResolve) return;
+    const resolve = confirmResolve;
+    confirmResolve = null;
+    confirmModal.classList.add("hidden");
+    if (confirmOpener && confirmOpener.isConnected) confirmOpener.focus({ preventScroll: true });
+    resolve(result);
+  }
+
+  function askConfirm({ title, body, confirmLabel, danger = true }) {
+    closeConfirm(false);
+    confirmOpener = document.activeElement;
+    confirmTitle.textContent = title;
+    confirmBody.textContent = body;
+    confirmCancel.textContent = t("kioskModalCancel");
+    confirmOk.textContent = confirmLabel;
+    confirmOk.className = `kiosk-btn ${danger ? "kiosk-btn-danger" : "kiosk-btn-primary"}`;
+    confirmModal.classList.remove("hidden");
+    confirmCancel.focus({ preventScroll: true });
+    return new Promise((resolve) => { confirmResolve = resolve; });
+  }
+
+  confirmCancel.addEventListener("click", () => closeConfirm(false));
+  confirmOk.addEventListener("click", () => closeConfirm(true));
+  confirmModal.addEventListener("click", (e) => {
+    if (e.target === confirmModal) closeConfirm(false);
   });
 
-  // --- PULL TO REFRESH GESTURE HANDLER ---
+  document.addEventListener("keydown", (e) => {
+    if (confirmResolve) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeConfirm(false);
+      } else if (e.key === "Tab") {
+        // Il focus resta tra i due pulsanti della modale
+        e.preventDefault();
+        (document.activeElement === confirmCancel ? confirmOk : confirmCancel).focus();
+      }
+    } else if (e.key === "Escape") {
+      document.getElementById("conn-wizard-modal")?.classList.add("hidden");
+    }
+  });
+
+  // --- TOUCH GESTURES (swipe tra pagine e pull-to-refresh) ---
+
+  const GESTURE_IGNORE = "input, select, textarea, button, label, [role='slider'], .kiosk-modal-overlay";
+  const PULL_THRESHOLD = 130;
+
   const pullIndicator = document.getElementById("kiosk-pull-indicator");
   const pullIcon = document.getElementById("pull-icon");
   const pullText = document.getElementById("pull-text");
-
-  let pullStartY = null;
-  let pullDiffY = 0;
   let isRefreshing = false;
+  let gesture = null;
+
+  // Vero solo se ogni contenitore scorrevole sotto il dito è in cima
+  function scrollersAtTop(target) {
+    for (let el = target; el && el !== document.documentElement; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight + 1 && el.scrollTop > 0) {
+        const overflow = getComputedStyle(el).overflowY;
+        if (overflow === "auto" || overflow === "scroll") return false;
+      }
+    }
+    return window.scrollY <= 0;
+  }
+
+  function hidePullIndicator() {
+    if (pullIndicator && !isRefreshing) pullIndicator.classList.remove("visible");
+  }
+
+  function setPullState(icon, text) {
+    if (pullIcon) pullIcon.textContent = icon;
+    if (pullText) pullText.textContent = text;
+  }
 
   document.addEventListener("touchstart", (e) => {
-    const isAtTop = window.scrollY === 0 || document.documentElement.scrollTop === 0;
-    if (isAtTop) {
-      pullStartY = e.touches[0].clientY;
-      pullDiffY = 0;
-    } else {
-      pullStartY = null;
+    const el = e.target instanceof Element ? e.target : e.target.parentElement;
+    const modalOpen = !!document.querySelector(".kiosk-modal-overlay:not(.hidden)");
+    if (e.touches.length !== 1 || modalOpen || !el || el.closest(GESTURE_IGNORE)) {
+      gesture = null;
+      hidePullIndicator();
+      return;
     }
+    const { clientX, clientY } = e.touches[0];
+    gesture = { x: clientX, y: clientY, dx: 0, dy: 0, axis: null, canPull: scrollersAtTop(el) };
   }, { passive: true });
 
   document.addEventListener("touchmove", (e) => {
-    if (pullStartY === null || isRefreshing) return;
-    const currentY = e.touches[0].clientY;
-    pullDiffY = currentY - pullStartY;
+    if (!gesture) return;
+    gesture.dx = e.touches[0].clientX - gesture.x;
+    gesture.dy = e.touches[0].clientY - gesture.y;
 
-    if (pullDiffY > 30) {
+    // La direzione si decide al primo movimento netto e poi non cambia
+    if (!gesture.axis && Math.max(Math.abs(gesture.dx), Math.abs(gesture.dy)) > 12) {
+      if (Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.5) gesture.axis = "x";
+      else if (gesture.dy > Math.abs(gesture.dx) * 2) gesture.axis = "down";
+      else gesture.axis = "other";
+    }
+
+    if (gesture.axis !== "down" || !gesture.canPull || isRefreshing) return;
+    if (gesture.dy > 60) {
       if (pullIndicator) pullIndicator.classList.add("visible");
-      if (pullDiffY > 80) {
-        if (pullIcon) pullIcon.innerText = "⬆️";
-        if (pullText) pullText.innerText = "Rilascia per aggiornare";
-      } else {
-        if (pullIcon) pullIcon.innerText = "⬇️";
-        if (pullText) pullText.innerText = "Trascina in basso per aggiornare";
-      }
+      if (gesture.dy > PULL_THRESHOLD) setPullState("⬆️", t("kioskPullRelease"));
+      else setPullState("⬇️", t("kioskPullDrag"));
+    } else {
+      hidePullIndicator();
     }
   }, { passive: true });
 
-  document.addEventListener("touchend", async () => {
-    if (pullStartY !== null && pullDiffY > 80 && !isRefreshing) {
-      isRefreshing = true;
-      if (pullIcon) {
-        pullIcon.innerText = "↻";
-        pullIcon.classList.add("spin-icon");
-      }
-      if (pullText) pullText.innerText = "Aggiornamento in corso...";
-      if (pullIndicator) pullIndicator.classList.add("visible");
-
-      try {
-        await Promise.all([
-          fetchStatus(),
-          fetchSoundfonts(),
-          fetchAudioDevices(),
-          fetchDeviceStats()
-        ]);
-        if (pullText) pullText.innerText = "Aggiornato!";
-      } catch {
-        if (pullText) pullText.innerText = "Errore aggiornamento";
-      } finally {
-        setTimeout(() => {
-          if (pullIndicator) pullIndicator.classList.remove("visible");
-          if (pullIcon) pullIcon.classList.remove("spin-icon");
-          isRefreshing = false;
-        }, 800);
-      }
-    } else if (pullIndicator && !isRefreshing) {
-      pullIndicator.classList.remove("visible");
-    }
-    pullStartY = null;
-    pullDiffY = 0;
+  document.addEventListener("touchcancel", () => {
+    gesture = null;
+    hidePullIndicator();
   });
+
+  document.addEventListener("touchend", () => {
+    const g = gesture;
+    gesture = null;
+    if (!g) return;
+
+    if (g.axis === "x" && Math.abs(g.dx) > 60 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5) {
+      goToTab(currentTab + (g.dx < 0 ? 1 : -1));
+    } else if (g.axis === "down" && g.canPull && g.dy > PULL_THRESHOLD && !isRefreshing) {
+      refreshAll();
+    } else {
+      hidePullIndicator();
+    }
+  });
+
+  async function refreshAll() {
+    isRefreshing = true;
+    setPullState("↻", t("kioskPullRefreshing"));
+    if (pullIcon) pullIcon.classList.add("spin-icon");
+    if (pullIndicator) pullIndicator.classList.add("visible");
+
+    const results = await Promise.all([
+      fetchStatus(),
+      fetchSoundfonts(),
+      fetchAudioDevices(),
+      fetchDeviceStats(),
+    ]);
+    setPullState("↻", t(results.every(Boolean) ? "kioskPullDone" : "kioskPullError"));
+    if (pullIcon) pullIcon.classList.remove("spin-icon");
+    setTimeout(() => {
+      isRefreshing = false;
+      hidePullIndicator();
+    }, 800);
+  }
 
   // --- NETWORK MODE FORMATTING ---
 
@@ -147,7 +247,7 @@ document.addEventListener("DOMContentLoaded", () => {
       case "client": return wifi ? `Wi-Fi (${wifi})` : "Wi-Fi";
       case "ethernet": return "Ethernet";
       case "lan_wifi": return wifi ? `Ethernet + Wi-Fi (${wifi})` : "Ethernet + Wi-Fi";
-      case "lan_direct": return "Link LAN Diretto";
+      case "lan_direct": return t("kioskNetLanDirect");
       case "offline": return "Offline";
       default: return "—";
     }
@@ -166,7 +266,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     dot.className = `status-dot ${dotState}`;
-    label.innerHTML = `<span style="margin-right: 4px;">${icon}</span>${text}`;
+    const iconEl = document.createElement("span");
+    iconEl.className = "status-icon";
+    iconEl.textContent = icon;
+    label.replaceChildren(iconEl, text);
 
     notificationTimeout = setTimeout(() => {
       notificationTimeout = null;
@@ -174,21 +277,33 @@ document.addEventListener("DOMContentLoaded", () => {
     }, durationMs);
   }
 
+  function clearKioskNotification() {
+    clearTimeout(notificationTimeout);
+    notificationTimeout = null;
+  }
+
   // --- API STATUS & POLLING ---
+
+  let authWarned = false;
 
   async function fetchStatus() {
     try {
-      const res = await fetch("/api/status");
-      if (!res.ok) throw new Error("Status error");
-      const data = await res.json();
-      updateUI(data);
-    } catch {
+      updateUI(await api("/api/status"));
+      authWarned = false;
+      return true;
+    } catch (err) {
       if (!notificationTimeout) {
         const dot = document.getElementById("status-dot-indicator");
         const label = document.getElementById("status-label-text");
         if (dot) dot.className = "status-dot startup";
-        if (label) label.innerText = typeof t === "function" ? t("kioskStatusStarting") : "Avvio...";
+        if (label) label.textContent = t("kioskStatusStarting");
       }
+      // Il polling resta silenzioso, ma la sessione scaduta va detta (una volta)
+      if (err.status === 401 && !authWarned) {
+        authWarned = true;
+        showToast(err.message, "error");
+      }
+      return false;
     }
   }
 
@@ -204,14 +319,14 @@ document.addEventListener("DOMContentLoaded", () => {
     const label = document.getElementById("status-label-text");
 
     let sysState = "startup";
-    let sysText = typeof t === "function" ? t("kioskStatusStarting") : "Avvio...";
+    let sysText = t("kioskStatusStarting");
 
     if (sfLoading || starting || (engineRunning && !midiReady)) {
       sysState = "loading";
-      sysText = typeof t === "function" ? t("kioskStatusLoading") : "Caricamento...";
+      sysText = t("kioskStatusLoading");
     } else if (engineRunning && midiReady) {
       sysState = "ready";
-      sysText = typeof t === "function" ? t("kioskStatusReady") : "Pronto";
+      sysText = t("kioskStatusReady");
     }
 
     if (!notificationTimeout) {
@@ -222,13 +337,10 @@ document.addEventListener("DOMContentLoaded", () => {
     // Active SoundFont Display Name Under Activity LEDs
     const activeSf2Display = document.getElementById("kiosk-active-sf2-display");
     if (activeSf2Display) {
-      if (sfLoading) {
-        activeSf2Display.innerText = "SF2 Attivo: Caricamento...";
-      } else if (data.soundfont && data.soundfont.loaded) {
-        activeSf2Display.innerText = `SF2 Attivo: ${data.soundfont.loaded}`;
-      } else {
-        activeSf2Display.innerText = "SF2 Attivo: Nessuno";
-      }
+      let sfText = t("kioskActiveSf2None");
+      if (sfLoading) sfText = t("kioskStatusLoading");
+      else if (data.soundfont && data.soundfont.loaded) sfText = data.soundfont.loaded;
+      activeSf2Display.textContent = `${t("kioskActiveSf2Label")}: ${sfText}`;
     }
 
     // Host, IP & Network Mode
@@ -254,7 +366,7 @@ document.addEventListener("DOMContentLoaded", () => {
     // Version
     if (data.version) {
       const verText = document.getElementById("kiosk-version-text");
-      if (verText) verText.innerText = `v${data.version}`;
+      if (verText) verText.textContent = `v${data.version}`;
     }
 
     // Master Volume
@@ -324,28 +436,44 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     setDot("dot-audio", audioDotState);
 
-    // Connected MIDI Connections
-    const container = document.getElementById("kiosk-midi-inputs");
-    if (container && data.midi) {
-      const m = data.midi;
-      const lines = [];
-      if (m.wss_enabled) {
-        lines.push(`🌐 <strong>Tabloza Sing (WSS :${m.wss_port || 8765})</strong> — ${m.wss_clients || 0} client`);
-      }
-      if (m.rtp_midi_enabled) {
-        lines.push(`🎹 <strong>RTP AppleMIDI (5004)</strong> — ${m.rtp_midi_clients || 0} sessioni`);
-      }
-      if (m.inputs && m.inputs.length > 0) {
-        m.inputs.forEach((inp) => lines.push(`🔌 USB: ${inp}`));
-      }
-      container.innerHTML = lines.length > 0
-        ? lines.map((l) => `<div style="padding: 2px 0;">${l}</div>`).join("")
-        : "Nessuna connessione MIDI attiva";
-    }
+    // Connessioni MIDI: data.midi.sources = [{type, name, status, port_count, ws_port, ws_clients}]
+    renderMidiSources(data.midi);
 
     if (data.synth_settings) {
       syncSynthEffectsUI(data.synth_settings);
     }
+  }
+
+  function renderMidiSources(midi) {
+    const container = document.getElementById("kiosk-midi-inputs");
+    if (!container || !midi) return;
+
+    const lines = (midi.sources || []).map((src) => {
+      let title = `🔌 USB: ${src.name}`;
+      let detail = t(src.status === "connected" ? "kioskMidiConnected"
+        : src.status === "offline" ? "kioskMidiOffline" : "kioskMidiAvailable");
+      if (src.type === "sing_ws") {
+        title = `🌐 ${src.name} (WSS :${src.ws_port || 8765})`;
+        detail += ` · ${t("kioskMidiClients", { n: src.ws_clients || 0 })}`;
+      } else if (src.type === "rtpmidi") {
+        title = "🎹 RTP AppleMIDI";
+        detail += ` · ${t("kioskMidiPorts", { n: src.port_count || 0 })}`;
+      }
+      return { title, detail };
+    });
+
+    if (!lines.length) {
+      container.textContent = t("kioskMidiNone");
+      return;
+    }
+    container.replaceChildren(...lines.map((line) => {
+      const row = document.createElement("div");
+      row.className = "midi-source-row";
+      const title = document.createElement("strong");
+      title.textContent = line.title;
+      row.append(title, ` — ${line.detail}`);
+      return row;
+    }));
   }
 
   function syncSynthEffectsUI(settings) {
@@ -380,9 +508,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function fetchDeviceStats() {
     try {
-      const res = await fetch("/api/device/stats");
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api("/api/device/stats");
 
       const cpuVal = document.getElementById("stat-cpu-val");
       const cpuFill = document.getElementById("stat-cpu-fill");
@@ -402,8 +528,9 @@ document.addEventListener("DOMContentLoaded", () => {
       if (tempVal && data.temperature_c !== undefined) {
         tempVal.innerText = data.temperature_c ? `${data.temperature_c} °C` : "-- °C";
       }
+      return true;
     } catch {
-      /* ignore */
+      return false; // polling: il prossimo giro riprova
     }
   }
 
@@ -411,12 +538,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function fetchAudioDevices() {
     try {
-      const res = await fetch("/api/audio/devices");
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api("/api/audio/devices");
       renderAudioDevicesSelect(data.devices || [], data.current || "");
+      return true;
     } catch {
-      /* ignore */
+      return false;
     }
   }
 
@@ -425,16 +551,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!select) return;
 
     if (!devices.length) {
-      select.innerHTML = '<option value="">Nessuna uscita audio rilevata</option>';
+      select.replaceChildren(new Option(t("kioskNoAudioDevices"), ""));
       return;
     }
 
-    select.innerHTML = devices
-      .map((dev) => {
-        const isSelected = dev.id === currentId || dev.active;
-        return `<option value="${dev.id}" ${isSelected ? "selected" : ""}>${dev.label || dev.id}</option>`;
-      })
-      .join("");
+    select.replaceChildren(...devices.map((dev) => {
+      const isSelected = dev.id === currentId || !!dev.active;
+      return new Option(dev.label || dev.id, dev.id, isSelected, isSelected);
+    }));
   }
 
   const audioSelect = document.getElementById("kiosk-audio-device-select");
@@ -442,21 +566,17 @@ document.addEventListener("DOMContentLoaded", () => {
     audioSelect.addEventListener("change", async (e) => {
       const devId = e.target.value;
       if (!devId) return;
-      showKioskNotification("Cambio Uscita Audio...", "🔊", 3000, "loading");
+      showKioskNotification(t("kioskAudioChanging"), "🔊", 60000, "loading");
+      audioSelect.disabled = true;
       try {
-        const res = await fetch("/api/audio/select", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ device: devId }),
-        });
-        if (res.ok) {
-          showKioskNotification("Uscita Audio Cambiata!", "🔊", 2500, "ready");
-        } else {
-          showKioskNotification("Errore Cambio Audio", "⚠️", 2800, "startup");
-        }
+        await api("/api/audio/select", { method: "POST", body: { device: devId } });
+        showKioskNotification(t("kioskAudioChanged"), "🔊", 2500, "ready");
+      } catch (err) {
+        showError(err);
+        await fetchAudioDevices();
+      } finally {
+        audioSelect.disabled = false;
         fetchStatus();
-      } catch {
-        showKioskNotification("Errore Cambio Audio", "⚠️", 2800, "startup");
       }
     });
   }
@@ -465,13 +585,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function fetchSoundfonts() {
     try {
-      const res = await fetch("/api/soundfonts");
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await api("/api/soundfonts");
       renderSf2List(data.soundfonts || [], data.active || data.loaded || "", data.default || "");
+      return true;
     } catch {
-      /* ignore */
+      return false;
     }
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
   function renderSf2List(soundfonts, activeSf2, defaultSf2) {
@@ -479,135 +605,138 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!container) return;
 
     if (soundfonts.length === 0) {
-      container.innerHTML = '<div style="color: var(--text-muted); font-size: 12px;">Nessun SoundFont (.sf2) trovato</div>';
+      container.replaceChildren(el("div", "list-empty", t("kioskNoSoundfonts")));
       return;
     }
 
-    container.innerHTML = soundfonts
-      .map((sf) => {
-        const sfName = sf.name || sf.filename;
-        const isSelected = sfName === activeSf2 || sf.active || sf.loaded;
-        const isDefault = sfName === defaultSf2 || sf.default;
-        return `
-          <div class="sf2-item-btn ${isSelected ? "active" : ""}">
-            <div style="flex: 1; min-width: 0; padding-right: 8px;">
-              <div class="sf2-item-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${sfName}</div>
-              <div class="sf2-item-meta">
-                ${sf.size ? `${Math.round(sf.size / (1024 * 1024))} MB` : ""}
-                ${isSelected ? ' · <span style="color: var(--accent-cyan);">● Attivo</span>' : ""}
-              </div>
-            </div>
-            <div class="sf2-action-btns">
-              <button type="button" class="sf2-btn-sm ${isSelected ? "active-load" : ""} btn-sf2-load" data-sf2="${sfName}">
-                ${isSelected ? "● Attivo" : "Carica"}
-              </button>
-              <button type="button" class="sf2-btn-star ${isDefault ? "is-default" : ""} btn-sf2-default" data-sf2="${sfName}" data-is-default="${isDefault}" title="${isDefault ? "Predefinito all'avvio" : "Imposta come predefinito"}">
-                ${isDefault ? "★" : "☆"}
-              </button>
-            </div>
-          </div>
-        `;
-      })
-      .join("");
+    container.replaceChildren(...soundfonts.map((sf) => {
+      const sfName = sf.name || sf.filename;
+      const isSelected = sfName === activeSf2 || !!sf.active || !!sf.loaded;
+      const isDefault = sfName === defaultSf2 || !!sf.default;
 
-    // Attach Load Button Handlers
-    container.querySelectorAll(".btn-sf2-load").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const sf2Name = btn.getAttribute("data-sf2");
-        if (!sf2Name) return;
-        btn.innerText = "Caricamento...";
-        btn.disabled = true;
-        showKioskNotification(`Caricamento SoundFont...`, "🎼", 3500, "loading");
-        try {
-          await fetch("/api/soundfonts/select", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ name: sf2Name }),
-          });
-          fetchSoundfonts();
-          fetchStatus();
-        } catch {
-          btn.disabled = false;
-        }
-      });
-    });
+      const meta = el("div", "sf2-item-meta", sf.size ? `${Math.round(sf.size / (1024 * 1024))} MB` : "");
+      if (isSelected) meta.append(" · ", el("span", "sf2-active-mark", `● ${t("kioskSf2Active")}`));
 
-    // Attach Default Star Button Handlers
-    container.querySelectorAll(".btn-sf2-default").forEach((btn) => {
-      btn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const sf2Name = btn.getAttribute("data-sf2");
-        const isDefault = btn.getAttribute("data-is-default") === "true";
-        if (!sf2Name) return;
-        showKioskNotification(isDefault ? "Predefinito Rimosso" : "Predefinito Impostato!", "★", 2500, "ready");
-        try {
-          if (isDefault) {
-            await fetch("/api/soundfonts/default", { method: "DELETE" });
-          } else {
-            await fetch("/api/soundfonts/default", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ name: sf2Name }),
-            });
-          }
-          fetchSoundfonts();
-          fetchStatus();
-        } catch {
-          /* ignore */
-        }
-      });
-    });
+      const info = el("div", "sf2-item-info");
+      info.append(el("div", "sf2-item-title", sfName), meta);
+
+      const loadBtn = el("button", `sf2-btn-sm btn-sf2-load${isSelected ? " active-load" : ""}`,
+        isSelected ? `● ${t("kioskSf2Active")}` : t("kioskLoadSf2"));
+      loadBtn.type = "button";
+      loadBtn.addEventListener("click", () => loadSoundfont(sfName, loadBtn));
+
+      const starBtn = el("button", `sf2-btn-star btn-sf2-default${isDefault ? " is-default" : ""}`, isDefault ? "★" : "☆");
+      starBtn.type = "button";
+      starBtn.title = t(isDefault ? "kioskSf2IsDefault" : "kioskSf2MakeDefault");
+      starBtn.setAttribute("aria-label", starBtn.title);
+      starBtn.addEventListener("click", () => toggleDefaultSoundfont(sfName, isDefault, starBtn));
+
+      const actions = el("div", "sf2-action-btns");
+      actions.append(loadBtn, starBtn);
+
+      const item = el("div", `sf2-item-btn${isSelected ? " active" : ""}`);
+      item.append(info, actions);
+      return item;
+    }));
+  }
+
+  async function loadSoundfont(name, btn) {
+    const previousText = btn.textContent;
+    btn.textContent = t("kioskStatusLoading");
+    btn.disabled = true;
+    showKioskNotification(t("kioskSf2Loading"), "🎼", 3500, "loading");
+    try {
+      await api("/api/soundfonts/select", { method: "POST", body: { name } });
+      fetchSoundfonts();
+      fetchStatus();
+    } catch (err) {
+      btn.textContent = previousText;
+      btn.disabled = false;
+      showError(err);
+    }
+  }
+
+  async function toggleDefaultSoundfont(name, isDefault, btn) {
+    btn.disabled = true;
+    try {
+      if (isDefault) {
+        await api("/api/soundfonts/default", { method: "DELETE" });
+      } else {
+        await api("/api/soundfonts/default", { method: "POST", body: { name } });
+      }
+      showKioskNotification(t(isDefault ? "kioskDefaultRemoved" : "kioskDefaultSet"), "★", 2500, "ready");
+      fetchSoundfonts();
+      fetchStatus();
+    } catch (err) {
+      btn.disabled = false;
+      showError(err);
+    }
   }
 
   // --- CONTROLS & SLIDERS ---
+
+  // Riporta i controlli allo stato del server dopo un errore
+  function revertControl(control) {
+    control?.blur();
+    fetchStatus();
+  }
 
   // Master Volume
   const volSlider = document.getElementById("vol-slider");
   if (volSlider) {
     volSlider.addEventListener("input", (e) => {
       const volText = document.getElementById("vol-val-text");
-      if (volText) volText.innerText = `${e.target.value}%`;
+      if (volText) volText.textContent = `${e.target.value}%`;
     });
     volSlider.addEventListener("change", async (e) => {
       const val = parseInt(e.target.value, 10);
-      showKioskNotification(`Volume: ${val}%`, "🔊", 2000, "ready");
       try {
-        await fetch("/api/volume", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ volume: val }),
-        });
-      } catch {
-        /* ignore */
+        await api("/api/volume", { method: "POST", body: { volume: val } });
+        showKioskNotification(`Volume: ${val}%`, "🔊", 2000, "ready");
+      } catch (err) {
+        showError(err);
+        revertControl(volSlider);
       }
     });
   }
 
   // SoundFont Volume (SF2 Gain)
+  const formatGain = (gain) => `${(Math.round(gain * 10) / 10).toFixed(1)}×`;
   const sf2GainSlider = document.getElementById("sf2-gain-slider");
   if (sf2GainSlider) {
     sf2GainSlider.addEventListener("pointerdown", () => { sf2GainAdjusting = true; });
     sf2GainSlider.addEventListener("pointercancel", () => { sf2GainAdjusting = false; });
     sf2GainSlider.addEventListener("input", (e) => {
       sf2GainAdjusting = true;
-      const gain = parseInt(e.target.value, 10) / 100;
       const textEl = document.getElementById("sf2-gain-text");
-      if (textEl) textEl.innerText = `${(Math.round(gain * 10) / 10).toFixed(1)}×`;
+      if (textEl) textEl.textContent = formatGain(parseInt(e.target.value, 10) / 100);
     });
     sf2GainSlider.addEventListener("change", async (e) => {
       const gain = parseInt(e.target.value, 10) / 100;
-      showKioskNotification(`Gain SF2: ${(Math.round(gain * 10) / 10).toFixed(1)}×`, "🎚️", 2000, "ready");
       try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ synth_gain: gain }),
-        });
-      } finally {
+        await api("/api/synth-gain", { method: "POST", body: { gain } });
         sf2GainAdjusting = false;
+        showKioskNotification(`Gain SF2: ${formatGain(gain)}`, "🎚️", 2000, "ready");
+      } catch (err) {
+        sf2GainAdjusting = false;
+        showError(err);
+        revertControl(sf2GainSlider);
       }
     });
+  }
+
+  async function postSynthSettings(body, message, icon, control) {
+    try {
+      await api("/api/synth/settings", { method: "POST", body });
+      showKioskNotification(message, icon, 2000, "ready");
+      return true;
+    } catch (err) {
+      reverbAdjusting = false;
+      chorusAdjusting = false;
+      showError(err);
+      revertControl(control);
+      return false;
+    }
   }
 
   // Reverb Level & Toggle
@@ -619,41 +748,22 @@ document.addEventListener("DOMContentLoaded", () => {
     revSlider.addEventListener("input", (e) => {
       reverbAdjusting = true;
       const revText = document.getElementById("reverb-val-text");
-      if (revText) revText.innerText = Number(e.target.value).toFixed(2);
+      if (revText) revText.textContent = Number(e.target.value).toFixed(2);
     });
     revSlider.addEventListener("change", async (e) => {
-      const l = parseFloat(e.target.value);
-      showKioskNotification(`Riverbero: ${l.toFixed(2)}`, "🌊", 2000, "ready");
-      try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            reverb: revToggle ? revToggle.checked : true,
-            reverb_effect: { level: l }
-          }),
-        });
-      } finally {
-        reverbAdjusting = false;
-      }
+      const level = parseFloat(e.target.value);
+      await postSynthSettings(
+        { reverb: revToggle ? revToggle.checked : true, reverb_effect: { level } },
+        `${t("kioskReverb")}: ${level.toFixed(2)}`, "🌊", revSlider);
+      reverbAdjusting = false;
     });
   }
   if (revToggle) {
-    revToggle.addEventListener("change", async () => {
-      const l = revSlider ? parseFloat(revSlider.value) : 0.5;
-      showKioskNotification(revToggle.checked ? "Riverbero Attivo" : "Riverbero Disattivato", "🌊", 2000, "ready");
-      try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            reverb: revToggle.checked,
-            reverb_effect: { level: l }
-          }),
-        });
-      } catch {
-        /* ignore */
-      }
+    revToggle.addEventListener("change", () => {
+      const level = revSlider ? parseFloat(revSlider.value) : 0.5;
+      postSynthSettings(
+        { reverb: revToggle.checked, reverb_effect: { level } },
+        t(revToggle.checked ? "kioskReverbOn" : "kioskReverbOff"), "🌊", revToggle);
     });
   }
 
@@ -666,41 +776,22 @@ document.addEventListener("DOMContentLoaded", () => {
     choSlider.addEventListener("input", (e) => {
       chorusAdjusting = true;
       const choText = document.getElementById("chorus-val-text");
-      if (choText) choText.innerText = Number(e.target.value).toFixed(2);
+      if (choText) choText.textContent = Number(e.target.value).toFixed(2);
     });
     choSlider.addEventListener("change", async (e) => {
-      const l = parseFloat(e.target.value);
-      showKioskNotification(`Chorus: ${l.toFixed(2)}`, "✨", 2000, "ready");
-      try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chorus: choToggle ? choToggle.checked : true,
-            chorus_effect: { level: l }
-          }),
-        });
-      } finally {
-        chorusAdjusting = false;
-      }
+      const level = parseFloat(e.target.value);
+      await postSynthSettings(
+        { chorus: choToggle ? choToggle.checked : true, chorus_effect: { level } },
+        `${t("kioskChorus")}: ${level.toFixed(2)}`, "✨", choSlider);
+      chorusAdjusting = false;
     });
   }
   if (choToggle) {
-    choToggle.addEventListener("change", async () => {
-      const l = choSlider ? parseFloat(choSlider.value) : 0.6;
-      showKioskNotification(choToggle.checked ? "Chorus Attivo" : "Chorus Disattivato", "✨", 2000, "ready");
-      try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chorus: choToggle.checked,
-            chorus_effect: { level: l }
-          }),
-        });
-      } catch {
-        /* ignore */
-      }
+    choToggle.addEventListener("change", () => {
+      const level = choSlider ? parseFloat(choSlider.value) : 0.6;
+      postSynthSettings(
+        { chorus: choToggle.checked, chorus_effect: { level } },
+        t(choToggle.checked ? "kioskChorusOn" : "kioskChorusOff"), "✨", choToggle);
     });
   }
 
@@ -708,56 +799,45 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnResetEffects = document.getElementById("btn-kiosk-reset-effects");
   if (btnResetEffects) {
     btnResetEffects.addEventListener("click", async () => {
+      const ok = await postSynthSettings(
+        { reverb: true, chorus: true, reverb_effect: { level: 0.5 }, chorus_effect: { level: 0.6 } },
+        t("kioskEffectsReset"), "⚙️", null);
+      if (!ok) return;
+      reverbAdjusting = false;
+      chorusAdjusting = false;
       if (revSlider) revSlider.value = 0.5;
       if (revToggle) revToggle.checked = true;
       if (choSlider) choSlider.value = 0.6;
       if (choToggle) choToggle.checked = true;
-
       const revText = document.getElementById("reverb-val-text");
       const choText = document.getElementById("chorus-val-text");
-      if (revText) revText.innerText = "0.50";
-      if (choText) choText.innerText = "0.60";
-
-      showKioskNotification("Effetti Ripristinati", "⚙️", 2500, "ready");
-      try {
-        await fetch("/api/synth/settings", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            reverb: true,
-            chorus: true,
-            reverb_effect: { level: 0.5 },
-            chorus_effect: { level: 0.6 }
-          }),
-        });
-      } catch {
-        /* ignore */
-      }
+      if (revText) revText.textContent = "0.50";
+      if (choText) choText.textContent = "0.60";
     });
   }
 
   // PANIC Button (Stop notes + reset controllers)
   const btnPanic = document.getElementById("btn-panic-stop");
   if (btnPanic) {
+    let panicTimeout = null;
     btnPanic.addEventListener("click", async () => {
       const btnText = document.getElementById("panic-btn-text");
-      if (btnText) btnText.innerText = "Invio in corso...";
-      showKioskNotification("Note & Controller Silenziati!", "🛑", 2500, "ready");
-
+      clearTimeout(panicTimeout);
+      btnPanic.classList.remove("success");
+      if (btnText) btnText.textContent = t("kioskSending");
       try {
-        await fetch("/api/synth/stop-notes", { method: "POST" });
+        await api("/api/synth/stop-notes", { method: "POST" });
         btnPanic.classList.add("success");
-        if (btnText) btnText.innerText = "NOTE & SILENZIATE!";
-        setTimeout(() => {
-          btnPanic.classList.remove("success");
-          if (btnText) btnText.innerText = "PANIC — SILENZIA TUTTO";
-        }, 2500);
-      } catch {
-        if (btnText) btnText.innerText = "Errore invio Panic";
-        setTimeout(() => {
-          if (btnText) btnText.innerText = "PANIC — SILENZIA TUTTO";
-        }, 2500);
+        if (btnText) btnText.textContent = t("kioskPanicDone");
+        showKioskNotification(t("kioskPanicDone"), "🛑", 2500, "ready");
+      } catch (err) {
+        if (btnText) btnText.textContent = t("kioskPanicError");
+        showError(err);
       }
+      panicTimeout = setTimeout(() => {
+        btnPanic.classList.remove("success");
+        if (btnText) btnText.textContent = t("kioskPanic");
+      }, 2500);
     });
   }
 
@@ -765,26 +845,22 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnSoundTest = document.getElementById("btn-sound-test");
   if (btnSoundTest) {
     btnSoundTest.addEventListener("click", async () => {
-      btnSoundTest.innerText = "🔊 Riproduzione nota C4...";
+      btnSoundTest.textContent = `🔊 ${t("kioskSoundTestPlaying")}`;
       btnSoundTest.disabled = true;
-
-      const audioDot = document.getElementById("dot-audio");
-      const statusDot = document.getElementById("status-dot-indicator");
-      if (audioDot) audioDot.className = "act-dot live";
-      if (statusDot) statusDot.className = "status-dot ready";
-
-      showKioskNotification("Nota C4 Inviata", "🔊", 2200, "ready");
-
+      const restore = () => {
+        btnSoundTest.textContent = `🔊 ${t("kioskSoundTest")}`;
+        btnSoundTest.disabled = false;
+        fetchStatus();
+      };
       try {
-        await fetch("/api/audio/test", { method: "POST" });
-      } catch {
-        /* ignore */
-      } finally {
-        setTimeout(() => {
-          btnSoundTest.innerText = "🔊 Test Suono (Nota C4)";
-          btnSoundTest.disabled = false;
-          fetchStatus();
-        }, 1800);
+        await api("/api/audio/test", { method: "POST" });
+        const audioDot = document.getElementById("dot-audio");
+        if (audioDot) audioDot.className = "act-dot live";
+        showKioskNotification(t("kioskSoundTestSent"), "🔊", 2200, "ready");
+        setTimeout(restore, 1800);
+      } catch (err) {
+        showError(err);
+        restore();
       }
     });
   }
@@ -793,57 +869,53 @@ document.addEventListener("DOMContentLoaded", () => {
   const btnRestartSoftware = document.getElementById("btn-kiosk-restart-software");
   if (btnRestartSoftware) {
     btnRestartSoftware.addEventListener("click", async () => {
-      btnRestartSoftware.innerText = "Riavvio in corso...";
+      const ok = await askConfirm({
+        title: t("kioskRestartSwTitle"),
+        body: t("kioskRestartSwBody"),
+        confirmLabel: t("restartSoftware"),
+      });
+      if (!ok) return;
+      btnRestartSoftware.textContent = t("kioskRestarting");
       btnRestartSoftware.disabled = true;
-      showKioskNotification("Riavvio Software...", "🔄", 3500, "loading");
+      const restore = () => {
+        btnRestartSoftware.textContent = `🔄 ${t("restartSoftware")}`;
+        btnRestartSoftware.disabled = false;
+        fetchStatus();
+      };
       try {
-        await fetch("/api/synth/restart-software", { method: "POST" });
-        setTimeout(() => {
-          btnRestartSoftware.innerText = "🔄 Riavvia Software";
-          btnRestartSoftware.disabled = false;
-          fetchStatus();
-        }, 3000);
-      } catch {
-        btnRestartSoftware.innerText = "Errore Riavvio";
-        setTimeout(() => {
-          btnRestartSoftware.innerText = "🔄 Riavvia Software";
-          btnRestartSoftware.disabled = false;
-        }, 3000);
+        await api("/api/synth/restart-software", { method: "POST" });
+        showKioskNotification(t("kioskRestarting"), "🔄", 3500, "loading");
+        setTimeout(restore, 3000);
+      } catch (err) {
+        showError(err);
+        restore();
       }
     });
   }
 
-  // REBOOT MODAL HANDLERS
-  const rebootModal = document.getElementById("reboot-modal");
-  const btnOpenRebootModal = document.getElementById("btn-open-reboot-modal");
-  const btnRebootCancel = document.getElementById("btn-reboot-modal-cancel");
-  const btnRebootConfirm = document.getElementById("btn-reboot-modal-confirm");
-
-  if (btnOpenRebootModal && rebootModal) {
-    btnOpenRebootModal.addEventListener("click", () => {
-      rebootModal.classList.remove("hidden");
-    });
-  }
-
-  if (btnRebootCancel && rebootModal) {
-    btnRebootCancel.addEventListener("click", () => {
-      rebootModal.classList.add("hidden");
-    });
-  }
-
-  if (btnRebootConfirm && rebootModal) {
-    btnRebootConfirm.addEventListener("click", async () => {
-      rebootModal.classList.add("hidden");
+  // Reboot Button
+  const btnReboot = document.getElementById("btn-open-reboot-modal");
+  if (btnReboot) {
+    btnReboot.addEventListener("click", async () => {
+      const ok = await askConfirm({
+        title: t("kioskRebootModalTitle"),
+        body: t("kioskRebootModalBody"),
+        confirmLabel: t("kioskModalConfirm"),
+      });
+      if (!ok) return;
+      btnReboot.disabled = true;
       try {
-        await fetch("/api/device/reboot", { method: "POST" });
-        alert("Riavvio avviato...");
-      } catch {
-        /* ignore */
+        await api("/api/device/reboot", { method: "POST" });
+        showToast(t("rebootWorking"));
+        setTimeout(() => { btnReboot.disabled = false; }, 60000);
+      } catch (err) {
+        btnReboot.disabled = false;
+        showError(err);
       }
     });
   }
 
-  // --- CONNECTION WIZARD MODAL WIZARD LOGIC ---
+  // --- CONNECTION WIZARD MODAL LOGIC ---
   const connWizardModal = document.getElementById("conn-wizard-modal");
   const btnOpenConnWizard = document.getElementById("btn-open-conn-wizard");
   const btnWizardBack = document.getElementById("btn-wizard-back");
@@ -851,189 +923,176 @@ document.addEventListener("DOMContentLoaded", () => {
   const wizardStepIndicator = document.getElementById("wizard-step-indicator");
   const wizardContentArea = document.getElementById("wizard-content-area");
 
-  let wizardStep = 1;
+  // Scarta le risposte arrivate dopo che l'utente ha cambiato passo
+  let wizardRender = 0;
+
+  function closeWizard() {
+    connWizardModal.classList.add("hidden");
+  }
 
   if (btnOpenConnWizard && connWizardModal) {
     btnOpenConnWizard.addEventListener("click", () => {
       connWizardModal.classList.remove("hidden");
-      showWizardStep(1);
+      showWizardStep1();
+      btnWizardClose?.focus({ preventScroll: true });
     });
   }
 
-  if (btnWizardClose && connWizardModal) {
-    btnWizardClose.addEventListener("click", () => {
-      connWizardModal.classList.add("hidden");
-    });
+  btnWizardClose?.addEventListener("click", closeWizard);
+  btnWizardBack?.addEventListener("click", () => showWizardStep1());
+
+  function wizardButton(label, onClick, variant = "") {
+    const btn = el("button", `kiosk-btn wizard-btn ${variant}`.trim(), label);
+    btn.type = "button";
+    btn.addEventListener("click", () => onClick(btn));
+    return btn;
   }
 
-  if (btnWizardBack) {
-    btnWizardBack.addEventListener("click", () => {
-      if (wizardStep > 1) {
-        showWizardStep(wizardStep - 1);
-      }
-    });
+  function setWizardStep(stepKey, showBack) {
+    wizardRender += 1;
+    btnWizardBack?.classList.toggle("hidden", !showBack);
+    if (wizardStepIndicator) wizardStepIndicator.textContent = t(stepKey);
   }
 
-  function showWizardStep(step) {
-    wizardStep = step;
-    if (step === 1) {
-      if (btnWizardBack) btnWizardBack.classList.add("hidden");
-      if (wizardStepIndicator) wizardStepIndicator.innerText = "Passo 1: Seleziona tipo di rete";
-      renderWizardStep1();
+  // Azione di rete: conferma (se richiesta), chiamata, toast con l'esito
+  async function runNetworkAction(btn, { confirm: ask, path, body, success }) {
+    if (ask && !(await askConfirm(ask))) return;
+    const label = btn.textContent;
+    const buttons = wizardContentArea.querySelectorAll("button");
+    buttons.forEach((b) => { b.disabled = true; });
+    btn.textContent = t("connecting");
+    try {
+      await api(path, { method: "POST", body });
+      closeWizard();
+      showToast(success);
+      fetchStatus();
+    } catch (err) {
+      showError(err);
+    } finally {
+      btn.textContent = label;
+      buttons.forEach((b) => { b.disabled = false; });
     }
   }
 
-  function renderWizardStep1() {
+  function showWizardStep1() {
     if (!wizardContentArea) return;
-    wizardContentArea.innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: 10px;">
-        <button type="button" class="kiosk-btn kiosk-btn-primary" id="wizard-opt-wifi" style="height: 52px; font-size: 14px; font-weight: bold; text-align: left; padding: 0 16px;">
-          📶 Configura Rete Wi-Fi
-        </button>
-        <button type="button" class="kiosk-btn" id="wizard-opt-lan" style="height: 52px; font-size: 14px; font-weight: bold; text-align: left; padding: 0 16px;">
-          🔌 Configura Ethernet / LAN
-        </button>
-      </div>
-    `;
-
-    document.getElementById("wizard-opt-wifi")?.addEventListener("click", () => {
-      showWizardStep2Wifi();
-    });
-
-    document.getElementById("wizard-opt-lan")?.addEventListener("click", () => {
-      showWizardStep2Lan();
-    });
+    setWizardStep("kioskConnWizardStep1", false);
+    const list = el("div", "wizard-list");
+    list.append(
+      wizardButton(t("kioskConnWifiOption"), showWizardStep2Wifi, "kiosk-btn-primary wizard-btn-lg"),
+      wizardButton(t("kioskConnLanOption"), showWizardStep2Lan, "wizard-btn-lg"),
+    );
+    wizardContentArea.replaceChildren(list);
   }
 
   async function showWizardStep2Wifi() {
-    wizardStep = 2;
-    if (btnWizardBack) btnWizardBack.classList.remove("hidden");
-    if (wizardStepIndicator) wizardStepIndicator.innerText = "Passo 2: Modalità o Rete Wi-Fi";
     if (!wizardContentArea) return;
+    setWizardStep("kioskConnWizardStep2Wifi", true);
+    const render = wizardRender;
+    wizardContentArea.replaceChildren(el("div", "list-empty", t("kioskWifiSavedLoading")));
 
-    wizardContentArea.innerHTML = '<div style="color: var(--text-muted); font-size: 12px;">Caricamento reti salvate...</div>';
-
-    let savedNetworks = [];
+    let saved = [];
+    let loadError = null;
     try {
-      const res = await fetch("/api/wifi/saved");
-      if (res.ok) {
-        const data = await res.json();
-        savedNetworks = data.saved || [];
-      }
-    } catch { /* ignore */ }
+      saved = (await api("/api/wifi/saved")).saved || [];
+    } catch (err) {
+      loadError = err;
+    }
+    if (render !== wizardRender) return;
 
-    let html = '<div style="display: flex; flex-direction: column; gap: 8px;">';
-
-    if (savedNetworks.length > 0) {
-      html += '<div style="font-size: 12px; font-weight: bold; color: var(--accent-cyan);">Reti Wi-Fi Salvate:</div>';
-      savedNetworks.forEach((net) => {
-        const ssid = typeof net === "string" ? net : (net.ssid || net.name);
-        html += `
-          <button type="button" class="kiosk-btn btn-wifi-select" data-ssid="${ssid}" style="font-size: 12px; text-align: left;">
-            📶 Connetti a "${ssid}"
-          </button>
-        `;
-      });
+    const list = el("div", "wizard-list");
+    if (loadError) {
+      list.append(el("div", "list-error", loadError.message));
+    } else if (!saved.length) {
+      list.append(el("div", "list-empty", t("kioskWifiNoSaved")));
     } else {
-      html += '<div style="font-size: 12px; color: var(--text-muted);">Nessuna rete Wi-Fi salvata.</div>';
+      list.append(el("div", "wizard-list-title", t("kioskWifiSaved")));
+      saved.forEach((net) => {
+        const name = net.name;
+        const ssid = net.ssid || net.name;
+        list.append(wizardButton(`📶 ${t("connectTo")} "${ssid}"`, (btn) => runNetworkAction(btn, {
+          confirm: {
+            title: t("kioskWifiConnectTitle"),
+            body: t("kioskWifiConnectBody", { ssid }),
+            confirmLabel: t("connect"),
+            danger: false,
+          },
+          path: "/api/wifi/saved/connect",
+          body: { name },
+          success: t("kioskWifiConnected", { ssid }),
+        })));
+      });
     }
 
-    html += `
-      <hr style="border: none; border-top: 1px solid var(--border-color); margin: 6px 0;">
-      <button type="button" class="kiosk-btn" id="btn-wizard-start-hotspot" style="font-size: 12px; text-align: left;">
-        📡 Avvia Hotspot Fallback (Tabloza-Hotspot)
-      </button>
-      <button type="button" class="kiosk-btn kiosk-btn-danger" id="btn-wizard-disable-wifi" style="font-size: 12px; text-align: left;">
-        🚫 Disattiva Wi-Fi
-      </button>
-    </div>`;
-
-    wizardContentArea.innerHTML = html;
-
-    wizardContentArea.querySelectorAll(".btn-wifi-select").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const ssid = btn.getAttribute("data-ssid");
-        if (!ssid) return;
-        btn.innerText = `Connessione a ${ssid}...`;
-        try {
-          await fetch("/api/wifi/connect", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ ssid }),
-          });
-          alert(`Connessione inviata a ${ssid}`);
-          connWizardModal.classList.add("hidden");
-          fetchStatus();
-        } catch {
-          alert("Errore invio connessione");
-        }
-      });
-    });
-
-    document.getElementById("btn-wizard-start-hotspot")?.addEventListener("click", async () => {
-      try {
-        await fetch("/api/wifi/hotspot/start", { method: "POST" });
-        alert("Hotspot avviato!");
-        connWizardModal.classList.add("hidden");
-        fetchStatus();
-      } catch {
-        alert("Errore avvio hotspot");
-      }
-    });
-
-    document.getElementById("btn-wizard-disable-wifi")?.addEventListener("click", async () => {
-      try {
-        await fetch("/api/wifi/disable", { method: "POST" });
-        alert("Wi-Fi disattivato");
-        connWizardModal.classList.add("hidden");
-        fetchStatus();
-      } catch {
-        alert("Errore disattivazione Wi-Fi");
-      }
-    });
+    list.append(
+      el("hr", "wizard-sep"),
+      wizardButton(`📡 ${t("kioskHotspotStart")}`, (btn) => runNetworkAction(btn, {
+        confirm: {
+          title: t("kioskHotspotTitle"),
+          body: t("kioskHotspotBody"),
+          confirmLabel: t("kioskHotspotConfirm"),
+        },
+        path: "/api/wifi/hotspot/start",
+        success: t("kioskHotspotStarted"),
+      })),
+      wizardButton(`🚫 ${t("kioskWifiOff")}`, (btn) => runNetworkAction(btn, {
+        confirm: {
+          title: t("kioskWifiOffTitle"),
+          body: t("kioskWifiOffBody"),
+          confirmLabel: t("kioskWifiOff"),
+        },
+        path: "/api/wifi/disable",
+        success: t("kioskWifiOffDone"),
+      }), "kiosk-btn-danger"),
+    );
+    wizardContentArea.replaceChildren(list);
   }
 
   function showWizardStep2Lan() {
-    wizardStep = 2;
-    if (btnWizardBack) btnWizardBack.classList.remove("hidden");
-    if (wizardStepIndicator) wizardStepIndicator.innerText = "Passo 2: Modalità Ethernet (LAN)";
     if (!wizardContentArea) return;
+    setWizardStep("kioskConnWizardStep2Lan", true);
+    const list = el("div", "wizard-list");
+    list.append(
+      wizardButton(`🌐 ${t("kioskLanDhcp")}`, (btn) => runNetworkAction(btn, {
+        confirm: {
+          title: t("kioskLanDhcpTitle"),
+          body: t("kioskLanDhcpBody"),
+          confirmLabel: t("kioskLanDhcpConfirm"),
+        },
+        path: "/api/network/lan-direct/stop",
+        success: t("kioskLanDhcpDone"),
+      }), "kiosk-btn-primary wizard-btn-lg"),
+      wizardButton(`🔌 ${t("kioskLanDirect")}`, (btn) => runNetworkAction(btn, {
+        confirm: {
+          title: t("kioskLanDirectTitle"),
+          body: t("kioskLanDirectBody"),
+          confirmLabel: t("kioskLanDirectConfirm"),
+        },
+        path: "/api/network/lan-direct/start",
+        success: t("kioskLanDirectDone"),
+      }), "wizard-btn-lg"),
+    );
+    wizardContentArea.replaceChildren(list);
+  }
 
-    wizardContentArea.innerHTML = `
-      <div style="display: flex; flex-direction: column; gap: 10px;">
-        <button type="button" class="kiosk-btn kiosk-btn-primary" id="btn-lan-dhcp" style="height: 48px; font-size: 13px; font-weight: bold; text-align: left;">
-          🌐 Modalità DHCP Normale (Router Casa/Studio)
-        </button>
-        <button type="button" class="kiosk-btn" id="btn-lan-direct" style="height: 48px; font-size: 13px; font-weight: bold; text-align: left;">
-          🔌 Link LAN Diretto PC/Mac (192.168.5.1)
-        </button>
-      </div>
-    `;
+  // --- VERSION ---
 
-    document.getElementById("btn-lan-dhcp")?.addEventListener("click", async () => {
-      try {
-        await fetch("/api/network/lan-direct/stop", { method: "POST" });
-        alert("Impostata modalità LAN DHCP normale");
-        connWizardModal.classList.add("hidden");
-        fetchStatus();
-      } catch {
-        alert("Errore impostazione LAN DHCP");
-      }
-    });
-
-    document.getElementById("btn-lan-direct")?.addEventListener("click", async () => {
-      try {
-        await fetch("/api/network/lan-direct/start", { method: "POST" });
-        alert("Attivato Link LAN Diretto su 192.168.5.1");
-        connWizardModal.classList.add("hidden");
-        fetchStatus();
-      } catch {
-        alert("Errore attivazione Link LAN Diretto");
-      }
-    });
+  async function fetchVersion() {
+    try {
+      const { version } = await api("/api/version");
+      const verText = document.getElementById("kiosk-version-text");
+      if (verText && version) verText.textContent = `v${version}`;
+    } catch {
+      /* resta il segnaposto */
+    }
   }
 
   // --- INITIAL STARTUP & POLLING ---
+  document.documentElement.lang = getLang();
+  applyI18n();
+  if (btnSoundTest) btnSoundTest.textContent = `🔊 ${t("kioskSoundTest")}`;
+  if (btnRestartSoftware) btnRestartSoftware.textContent = `🔄 ${t("restartSoftware")}`;
+  fetchVersion();
   fetchStatus();
   fetchSoundfonts();
   fetchAudioDevices();

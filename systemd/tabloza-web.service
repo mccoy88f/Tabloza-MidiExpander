@@ -15,6 +15,7 @@ Environment=TABLOZA_DATA_DIR=/var/lib/tabloza
 Environment=TABLOZA_WEB_PORT=80
 Environment=TABLOZA_WEB_HTTPS_REDIRECT_PORT=443
 RuntimeDirectory=tabloza
+RuntimeDirectoryPreserve=yes
 
 [Install]
 WantedBy=multi-user.target

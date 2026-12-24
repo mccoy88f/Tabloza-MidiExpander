@@ -20,6 +20,18 @@ log()  { echo -e "\033[1;32m[Tabloza]\033[0m $*"; }
 warn() { echo -e "\033[1;33m[Tabloza]\033[0m $*"; }
 die()  { echo -e "\033[1;31m[Tabloza] ERRORE:\033[0m $*" >&2; exit 1; }
 
+# Se l'installazione si interrompe dopo aver fermato i servizi (apt, pip, rete…),
+# li riavvia comunque: prima il pannello restava spento fino a un intervento via SSH.
+SERVICES_STOPPED=0
+_restore_services_on_error() {
+    local rc=$?
+    if [[ $rc -ne 0 && "${SERVICES_STOPPED}" -eq 1 ]]; then
+        warn "Installazione interrotta (exit ${rc}) — riavvio i servizi Tabloza con il codice presente"
+        systemctl start tabloza-orchestrator tabloza-web tabloza-midi-ws 2>/dev/null || true
+    fi
+}
+trap _restore_services_on_error EXIT
+
 [[ $EUID -eq 0 ]] || die "Esegui come root: curl -fsSL ... | sudo bash"
 
 # La cwd può essere invalida se l'utente ha lanciato l'installer dopo tabloza-uninstall
@@ -56,23 +68,32 @@ mkdir -p "${INSTALL_DIR}"
 if [[ -d "${INSTALL_DIR}/.git" ]]; then
     log "Aggiornamento sorgenti esistenti..."
     git -C "${INSTALL_DIR}" checkout -f main 2>/dev/null || true
-    if ! git -C "${INSTALL_DIR}" fetch origin main; then
-        warn "Fetch fallito — reinstallazione pulita di ${INSTALL_DIR}"
-        rm -rf "${INSTALL_DIR}"
-    fi
-fi
-if [[ -d "${INSTALL_DIR}/.git" ]]; then
+    # Mai cancellare l'installazione se GitHub non risponde: senza rete anche il
+    # clone fallirebbe e il Pi resterebbe senza software.
+    git -C "${INSTALL_DIR}" fetch origin main \
+        || die "Impossibile contattare GitHub — installazione esistente lasciata invariata. Riprova quando la rete funziona."
     git -C "${INSTALL_DIR}" reset --hard origin/main
     git -C "${INSTALL_DIR}" clean -fd
-else
+elif [[ -z "$(ls -A "${INSTALL_DIR}" 2>/dev/null)" ]]; then
     log "Download sorgenti da GitHub..."
     git clone --depth 1 -b main "${REPO_URL}" "${INSTALL_DIR}"
+else
+    # Installazione senza git (es. aggiornamento da ZIP): clone a parte e scambio solo a clone riuscito.
+    log "Download sorgenti da GitHub (installazione senza git)..."
+    rm -rf "${INSTALL_DIR}.new"
+    git clone --depth 1 -b main "${REPO_URL}" "${INSTALL_DIR}.new" \
+        || die "Impossibile scaricare da GitHub — installazione esistente lasciata invariata."
+    rm -rf "${INSTALL_DIR}.old"
+    mv "${INSTALL_DIR}" "${INSTALL_DIR}.old"
+    mv "${INSTALL_DIR}.new" "${INSTALL_DIR}"
+    rm -rf "${INSTALL_DIR}.old"
 fi
 
 # --- Dipendenze ---
 # Ferma i servizi Python prima di apt: un upgrade di python3 a runtime
 # provoca "Failed to import encodings module" e può lasciare il sistema a metà.
 log "Arresto servizi Tabloza prima di apt..."
+SERVICES_STOPPED=1
 systemctl stop tabloza-web tabloza-orchestrator tabloza-midi-ws 2>/dev/null || true
 
 log "Installazione dipendenze..."
@@ -152,9 +173,13 @@ EOF
     usermod -aG audio,bluetooth pi 2>/dev/null || true
 fi
 
-python3 -m pip install --break-system-packages pyalsaaudio 2>/dev/null \
+# pip solo se il modulo manca: senza rete un pip install inutile faceva fallire
+# l'aggiornamento (set -e) a servizi già fermi.
+python3 -c "import alsaaudio" 2>/dev/null \
+    || python3 -m pip install --break-system-packages pyalsaaudio 2>/dev/null \
     || python3 -m pip install pyalsaaudio
-python3 -m pip install --break-system-packages 'websockets>=12.0' 2>/dev/null \
+python3 -c "import websockets, sys; sys.exit(int(websockets.__version__.split('.')[0]) < 12)" 2>/dev/null \
+    || python3 -m pip install --break-system-packages 'websockets>=12.0' 2>/dev/null \
     || python3 -m pip install 'websockets>=12.0'
 log "Installazione python-rtmidi (gateway Tabloza Buffer)..."
 python3 -m pip uninstall -y rtmidi rtmidi-python 2>/dev/null || true

@@ -106,6 +106,12 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   try {
     await api("/api/auth/login", { method: "POST", body: JSON.stringify({ password: pw }) });
     errEl.classList.add("hidden");
+    // Arrivati da /kiosk su un altro dispositivo: dopo il login si torna lì.
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next === "/kiosk") {
+      window.location.replace(next);
+      return;
+    }
     showDashboard();
   } catch (err) {
     errEl.textContent = err.message;
@@ -169,7 +175,7 @@ function renderMidiInputs(midi) {
   if (midi.fluidsynth) {
     const li = document.createElement("li");
     li.className = "midi-item";
-    li.innerHTML = `<span>FluidSynth (${midi.fluidsynth.address})</span><span class="badge badge-ok">${t("badgeSynth")}</span>`;
+    li.innerHTML = `<span>FluidSynth (${escapeHtml(midi.fluidsynth.address)})</span><span class="badge badge-ok">${t("badgeSynth")}</span>`;
     list.appendChild(li);
   }
 }
@@ -895,10 +901,14 @@ document.getElementById("btn-sf2-eject")?.addEventListener("click", async () => 
   }
 });
 
+// Sicuro anche dentro attributi (data-ssid="…"): codifica pure le virgolette.
 function escapeHtml(str) {
-  const d = document.createElement("div");
-  d.textContent = str;
-  return d.innerHTML;
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // --- Upload (selezione multipla, coda uno alla volta) ---

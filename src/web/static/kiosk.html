@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Tabloza MidiExpander — Touch Kiosk</title>
-  <link rel="stylesheet" href="/static/kiosk.css?v=4.0.0">
+  <link rel="stylesheet" href="/static/kiosk.css?v=3.3.1">
 </head>
 <body>
   <div id="kiosk-app">
@@ -108,8 +108,14 @@
               <div class="card-title">Controllo Emergenza</div>
               <button type="button" id="btn-panic-stop" class="btn-panic" style="margin-top: 4px;">
                 <span style="font-size: 24px;">🛑</span>
-                <span id="panic-btn-text">PANIC — SILENZIA TUTTO</span>
+                <span id="panic-btn-text" data-i18n="kioskPanic">PANIC — SILENZIA TUTTO</span>
               </button>
+            </div>
+
+            <!-- Connessioni MIDI -->
+            <div>
+              <div class="card-title" data-i18n="kioskMidiTitle">Connessioni MIDI</div>
+              <div class="midi-source-list" id="kiosk-midi-inputs">—</div>
             </div>
           </div>
         </div>
@@ -202,7 +208,7 @@
             <div>
               <div class="card-title">Informazioni Hardware & Controllo</div>
               <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.5;">
-                <div>• Versione: <strong id="kiosk-version-text" style="color: var(--text-main);">v3.2.0</strong></div>
+                <div>• Versione: <strong id="kiosk-version-text" style="color: var(--text-main);">—</strong></div>
                 <div>• Temp. CPU: <strong id="stat-temp-val" style="color: var(--accent-cyan);">-- °C</strong></div>
                 <div>• Display Target: <strong style="color: var(--accent-cyan);">DSI 4.3" / 7" / 11" & Mobile</strong></div>
               </div>
@@ -244,34 +250,25 @@
             </div>
           </div>
         </div>
-            </div>
-          </div>
-        </div>
 
       </div>
     </main>
 
-    <!-- REBOOT CONFIRMATION MODAL -->
-    <div id="reboot-modal" class="kiosk-modal-overlay hidden">
-      <div class="kiosk-modal-card">
-        <div class="kiosk-modal-title" data-i18n="kioskRebootModalTitle">Riavviare il Raspberry Pi?</div>
-        <div class="kiosk-modal-body" data-i18n="kioskRebootModalBody">
-          La connessione verrà interrotta per circa un minuto durante il riavvio del dispositivo.
-        </div>
+    <!-- CONFIRMATION MODAL (testi impostati da kiosk.js) -->
+    <div id="kiosk-confirm-modal" class="kiosk-modal-overlay kiosk-confirm-overlay hidden">
+      <div class="kiosk-modal-card" role="dialog" aria-modal="true" aria-labelledby="kiosk-confirm-title" aria-describedby="kiosk-confirm-body">
+        <div class="kiosk-modal-title" id="kiosk-confirm-title"></div>
+        <div class="kiosk-modal-body" id="kiosk-confirm-body"></div>
         <div class="kiosk-modal-actions">
-          <button type="button" id="btn-reboot-modal-cancel" class="kiosk-btn" style="flex: 1;" data-i18n="kioskModalCancel">
-            Annulla
-          </button>
-          <button type="button" id="btn-reboot-modal-confirm" class="kiosk-btn kiosk-btn-danger" style="flex: 1;" data-i18n="kioskModalConfirm">
-            Conferma Riavvio
-          </button>
+          <button type="button" id="kiosk-confirm-cancel" class="kiosk-btn"></button>
+          <button type="button" id="kiosk-confirm-ok" class="kiosk-btn kiosk-btn-danger"></button>
         </div>
       </div>
     </div>
 
     <!-- CONNECTION WIZARD MODAL -->
     <div id="conn-wizard-modal" class="kiosk-modal-overlay hidden">
-      <div class="kiosk-modal-card" style="max-width: 480px;">
+      <div class="kiosk-modal-card" style="max-width: 480px;" role="dialog" aria-modal="true" aria-labelledby="wizard-modal-title">
         <div class="kiosk-modal-title" id="wizard-modal-title" data-i18n="kioskConnWizardTitle">Imposta Connessione Rete</div>
         <div id="wizard-step-indicator" style="font-size: 12px; color: var(--accent-cyan); font-weight: 600; margin-top: 4px;" data-i18n="kioskConnWizardStep1">
           Passo 1: Seleziona tipo di rete
@@ -292,9 +289,10 @@
       </div>
     </div>
 
+    <div id="kiosk-toast" class="kiosk-toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 
-  <script src="/static/i18n.js?v=3.2.0"></script>
-  <script src="/static/kiosk.js?v=3.2.0"></script>
+  <script src="/static/i18n.js?v=3.3.1"></script>
+  <script src="/static/kiosk.js?v=3.3.1"></script>
 </body>
 </html>

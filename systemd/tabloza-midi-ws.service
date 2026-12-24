@@ -13,6 +13,9 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONPATH=/opt/tabloza/src
 Environment=TABLOZA_DATA_DIR=/var/lib/tabloza
 Environment=TABLOZA_MIDI_WS_PORT=8765
+# /run/tabloza è condivisa con web e orchestrator: non cancellarla allo stop di un singolo servizio.
+RuntimeDirectory=tabloza
+RuntimeDirectoryPreserve=yes
 
 [Install]
 WantedBy=multi-user.target

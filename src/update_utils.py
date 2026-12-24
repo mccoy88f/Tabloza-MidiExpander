@@ -82,9 +82,14 @@ def read_update_status() -> dict:
     if not UPDATE_STATUS_FILE.is_file():
         return {"state": "idle"}
     try:
-        return json.loads(UPDATE_STATUS_FILE.read_text())
+        status = json.loads(UPDATE_STATUS_FILE.read_text())
     except (json.JSONDecodeError, OSError):
         return {"state": "idle"}
+    # /run/tabloza ora sopravvive al riavvio dei servizi: "updating" senza unità
+    # tabloza-update attiva significa che l'aggiornamento è terminato.
+    if status.get("state") == "updating" and status.get("source") != "zip" and not _update_unit_active():
+        return {"state": "idle", "last": status}
+    return status
 
 
 def check_for_update(fetch: bool = True) -> dict:

@@ -604,12 +604,71 @@ def list_saved_wifi_networks() -> list[dict]:
     return saved
 
 
+SAVED_WIFI_NOT_FOUND = "Rete Wi-Fi salvata non trovata"
+
+
+def _saved_wifi_profiles() -> list[tuple[str, str]]:
+    """Tutti i profili NM Wi-Fi client (nome, SSID), hotspot Tabloza escluso."""
+    result = _run(["nmcli", "-t", "-f", "NAME,TYPE", "connection", "show"], timeout=10)
+    profiles: list[tuple[str, str]] = []
+    for line in result.stdout.splitlines():
+        fields = parse_nmcli_terse_fields(line.strip())
+        if len(fields) < 2 or fields[1] != "802-11-wireless":
+            continue
+        name = fields[0]
+        if name == HOTSPOT_CONN:
+            continue
+        ssid_result = _run(
+            ["nmcli", "-g", "802-11-wireless.ssid", "connection", "show", "id", name],
+            timeout=5,
+        )
+        profiles.append((name, ssid_result.stdout.strip() or name))
+    return profiles
+
+
+def _matching_saved_profiles(ssid_or_name: str) -> list[str]:
+    key = (ssid_or_name or "").strip()
+    if not key:
+        return []
+    return [name for name, ssid in _saved_wifi_profiles() if key in (name, ssid)]
+
+
 def delete_saved_wifi_network(ssid_or_name: str) -> tuple[bool, str | None]:
-    """Elimina i profili Wi-Fi salvati per SSID o nome profilo."""
+    """Elimina i profili Wi-Fi salvati per SSID o nome profilo.
+
+    Solo profili Wi-Fi client: Ethernet, hotspot Tabloza e altri tipi non sono eliminabili
+    da qui (prima un nome qualsiasi finiva in `nmcli connection delete`).
+    """
     if not ssid_or_name:
         return False, "SSID o nome profilo richiesto"
-    _delete_wifi_profiles_for_ssid(ssid_or_name)
-    _run(["nmcli", "connection", "delete", ssid_or_name], timeout=10)
+    names = _matching_saved_profiles(ssid_or_name)
+    if not names:
+        return False, SAVED_WIFI_NOT_FOUND
+    for name in names:
+        _run(["nmcli", "connection", "delete", "id", name], timeout=10)
     log_event("wifi", f"Rete Wi-Fi salvata «{ssid_or_name}» eliminata")
     return True, None
+
+
+def connect_saved_wifi_network(name: str) -> tuple[bool, str | None]:
+    """Attiva un profilo Wi-Fi salvato così com'è (password inclusa), senza ricrearlo."""
+    names = _matching_saved_profiles(name)
+    if not names:
+        return False, SAVED_WIFI_NOT_FOUND
+    profile = name if name in names else names[0]
+    with _WifiConnectLock():
+        if not _wlan_device_present():
+            return False, f"Interfaccia {WLAN_IFACE} non gestita da NetworkManager"
+        log_event("wifi", f"Connessione alla rete salvata «{profile}»…")
+        _ensure_wlan_client_ready()
+        result = _run(
+            ["nmcli", "--wait", "60", "connection", "up", "id", profile, "ifname", WLAN_IFACE],
+            timeout=75,
+        )
+        if result.returncode == 0:
+            log_event("wifi", f"Connesso a «{profile}»")
+            return True, None
+        err = (result.stderr or result.stdout or "connessione fallita").strip()
+        log_event("wifi", f"Connessione a «{profile}» fallita: {err}", "error")
+        return False, _friendly_connect_error(err)
 

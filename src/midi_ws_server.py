@@ -12,6 +12,7 @@ import http
 import json
 import logging
 import os
+import re
 import signal
 import sys
 import threading
@@ -234,6 +235,40 @@ def _setup_page_body() -> bytes:
     return _SETUP_HTML.format(port=port, host=host).encode("utf-8")
 
 
+# Origini ammesse per il WebSocket MIDI: le pagine Tabloza (anche attraverso il ponte di
+# Companion/onScreen, che inoltra i byte senza toccarli), sviluppo locale/LAN e client
+# nativi senza header Origin. Una pagina qualsiasi aperta da un browser in LAN non può
+# più suonare sull'expander. TABLOZA_WS_ALLOW_ANY_ORIGIN=1 disattiva il controllo.
+_ORIGIN_ALLOWED = re.compile(
+    r"^(?:"
+    r"https://(?:[a-z0-9-]+\.)*tabloza\.live"
+    r"|https?://(?:localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.local"
+    r"|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+    r"|192\.168\.\d{1,3}\.\d{1,3}"
+    r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})"
+    r"|file://"
+    r")(?::\d{1,5})?/?$",
+    re.IGNORECASE,
+)
+
+
+def origin_allowed(origin: str | None) -> bool:
+    if os.environ.get("TABLOZA_WS_ALLOW_ANY_ORIGIN") == "1":
+        return True
+    if origin is None or origin == "":
+        return True
+    return bool(_ORIGIN_ALLOWED.match(origin.strip()))
+
+
+def _rejected_origin(headers) -> str | None:
+    """Origin della richiesta di upgrade se NON ammessa, altrimenti None."""
+    origin = headers.get("Origin") if headers is not None else None
+    if origin_allowed(origin):
+        return None
+    log.warning("Connessione WSS rifiutata: Origin non ammessa %r", origin)
+    return origin
+
+
 def _is_websocket_upgrade(headers) -> bool:
     if headers is None:
         return False
@@ -253,9 +288,12 @@ def _make_process_request():
 
         async def process_request(connection, request):
             path = (getattr(request, "path", None) or "/").split("?", 1)[0]
+            req_headers = getattr(request, "headers", None)
+            if _is_websocket_upgrade(req_headers) and _rejected_origin(req_headers) is not None:
+                return Response(403, "Forbidden", Headers(), b"Origin non ammessa\n")
             if path not in ("/", "/setup"):
                 return None
-            if _is_websocket_upgrade(getattr(request, "headers", None)):
+            if _is_websocket_upgrade(req_headers):
                 return None
             body = _setup_page_body()
             headers = Headers()
@@ -267,6 +305,8 @@ def _make_process_request():
 
     async def process_request(path, request_headers):
         path = (path or "/").split("?", 1)[0]
+        if _is_websocket_upgrade(request_headers) and _rejected_origin(request_headers) is not None:
+            return (http.HTTPStatus.FORBIDDEN, [], b"Origin non ammessa\n")
         if path not in ("/", "/setup"):
             return None
         if _is_websocket_upgrade(request_headers):
