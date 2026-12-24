@@ -1,6 +1,7 @@
 """Tabloza — verifica e applicazione aggiornamenti da GitHub."""
 
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -127,6 +128,12 @@ def check_for_update(fetch: bool = True) -> dict:
     remote_version = _read_version_at("origin/main")
     update_available = _remote_is_newer(local_sha, remote_sha, current_version, remote_version)
 
+    changelog: list[dict] = []
+    if update_available:
+        notes = _run_git(["show", "origin/main:CHANGELOG.md"])
+        if notes.returncode == 0:
+            changelog = parse_changelog(notes.stdout, after=current_version)
+
     return {
         "ok": True,
         "update_available": update_available,
@@ -134,7 +141,30 @@ def check_for_update(fetch: bool = True) -> dict:
         "remote_version": remote_version,
         "current_commit": local_sha[:8],
         "remote_commit": remote_sha[:8],
+        "changelog": changelog,
     }
+
+
+def parse_changelog(text: str, *, after: str = "", limit: int = 6) -> list[dict]:
+    """Voci di CHANGELOG.md («## 4.0.2» + testo) più nuove di `after`, dalla più recente."""
+    after_v = _version_tuple(after) if after else None
+    entries: list[dict] = []
+    current: dict | None = None
+    for line in text.splitlines():
+        m = re.match(r"^##\s+v?(\d+(?:\.\d+)+)\b", line)
+        if m:
+            current = {"version": m.group(1), "lines": []}
+            entries.append(current)
+        elif current is not None and not line.startswith("# "):
+            current["lines"].append(line.rstrip())
+    out = []
+    for e in entries:
+        v = _version_tuple(e["version"])
+        if after_v and v and v <= after_v:
+            continue
+        out.append({"version": e["version"], "notes": "\n".join(e["lines"]).strip()})
+    out.sort(key=lambda e: _version_tuple(e["version"]) or (), reverse=True)
+    return out[:limit]
 
 
 def _version_tuple(version: str) -> tuple[int, ...] | None:

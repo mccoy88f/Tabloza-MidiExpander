@@ -76,6 +76,7 @@ function showDashboard() {
   showPage(pageFromHash(), { replace: true });
   refreshAll();
   startStatusRefresh();
+  setTimeout(offerUpdateOnOpen, 4000);
 }
 
 let statusTimer = null;
@@ -565,6 +566,55 @@ async function pollAfterUpdate(maxAttempts = 40, expectedVersion = null) {
   msg.classList.add("ok");
 }
 
+// Novità prima di aggiornare (come Companion): finestra con il changelog e «Aggiorna ora» / «Più tardi».
+const UPDATE_DISMISSED_KEY = "tabloza-update-dismissed";
+let updateConfirmedFor = null;
+
+async function confirmUpdate(check) {
+  const ok = await confirmDialog({
+    title: t("updateModalTitle", { to: check.remote_version }),
+    body: t("updateModalBody", { from: check.current_version }),
+    notes: Array.isArray(check.changelog) ? check.changelog : [],
+    ok: t("updateNow"),
+    cancel: t("updateLater"),
+  });
+  try {
+    if (ok) localStorage.removeItem(UPDATE_DISMISSED_KEY);
+    else localStorage.setItem(UPDATE_DISMISSED_KEY, check.remote_version);
+  } catch {
+    /* storage non disponibile */
+  }
+  return ok;
+}
+
+// All'apertura del pannello: una volta per sessione, e per ogni versione finché non la si rimanda.
+async function offerUpdateOnOpen() {
+  try {
+    if (sessionStorage.getItem("tabloza-update-offered")) return;
+    sessionStorage.setItem("tabloza-update-offered", "1");
+  } catch {
+    /* storage non disponibile: si controlla lo stesso */
+  }
+  let check;
+  try {
+    check = await api("/api/update/check");
+  } catch {
+    return; // offline o hotspot: nessun avviso
+  }
+  if (!check?.update_available) return;
+  try {
+    if (localStorage.getItem(UPDATE_DISMISSED_KEY) === check.remote_version) return;
+  } catch {
+    /* storage non disponibile */
+  }
+  if (document.getElementById("confirm-modal")?.classList.contains("hidden") === false) return;
+  if (await confirmUpdate(check)) {
+    updateConfirmedFor = check.remote_version; // già confermato: il pulsante non richiede di nuovo
+    showPage("system");
+    document.getElementById("btn-check-update")?.click();
+  }
+}
+
 document.getElementById("btn-check-update")?.addEventListener("click", async () => {
   const btn = document.getElementById("btn-check-update");
   const msg = document.getElementById("update-msg");
@@ -577,6 +627,12 @@ document.getElementById("btn-check-update")?.addEventListener("click", async () 
     if (!check.update_available) {
       msg.textContent = t("updateUpToDate", { version: check.current_version });
       msg.classList.add("ok");
+      return;
+    }
+    const confirmed = updateConfirmedFor === check.remote_version || (await confirmUpdate(check));
+    updateConfirmedFor = null;
+    if (!confirmed) {
+      msg.textContent = t("updateSkipped", { to: check.remote_version });
       return;
     }
     msg.textContent = t("updateAvailable", {
@@ -2333,12 +2389,13 @@ function toast(message, kind = "") {
 let confirmResolve = null;
 let confirmReturnFocus = null;
 
-function confirmDialog({ title = "", body = "", ok = t("confirmOk"), cancel = t("confirmCancel"), danger = false } = {}) {
+function confirmDialog({ title = "", body = "", ok = t("confirmOk"), cancel = t("confirmCancel"), danger = false, notes = null } = {}) {
   const overlay = document.getElementById("confirm-modal");
   if (!overlay) return Promise.resolve(false);
   if (confirmResolve) confirmResolve(false);
   document.getElementById("confirm-title").textContent = title || t("confirmTitle");
   document.getElementById("confirm-body").textContent = body;
+  renderUpdateNotes(document.getElementById("confirm-notes"), notes);
   const okBtn = document.getElementById("confirm-ok");
   const cancelBtn = document.getElementById("confirm-cancel");
   okBtn.textContent = ok;
@@ -2350,6 +2407,56 @@ function confirmDialog({ title = "", body = "", ok = t("confirmOk"), cancel = t(
   return new Promise((resolve) => {
     confirmResolve = resolve;
   });
+}
+
+// Testo con **grassetto** → nodi (mai innerHTML: le note arrivano da GitHub)
+function appendRich(el, text) {
+  text.split(/(\*\*[^*]+\*\*)/).forEach((part) => {
+    if (!part) return;
+    if (part.startsWith("**") && part.endsWith("**")) {
+      const b = document.createElement("strong");
+      b.textContent = part.slice(2, -2);
+      el.appendChild(b);
+    } else {
+      el.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+// Note del changelog: «- voce» (con righe di continuazione rientrate) → elenco per versione
+function renderUpdateNotes(box, notes) {
+  if (!box) return;
+  box.replaceChildren();
+  if (!Array.isArray(notes) || !notes.length) {
+    box.classList.add("hidden");
+    return;
+  }
+  notes.forEach(({ version, notes: text }) => {
+    const h = document.createElement("h4");
+    h.textContent = t("updateNotesVersion", { version });
+    box.appendChild(h);
+    const items = [];
+    (text || "").split("\n").forEach((line) => {
+      const m = line.match(/^\s*[-*]\s+(.*)$/);
+      if (m) items.push(m[1]);
+      else if (line.trim() && items.length) items[items.length - 1] += ` ${line.trim()}`;
+      else if (line.trim()) items.push(line.trim());
+    });
+    if (!items.length) {
+      const p = document.createElement("p");
+      p.textContent = t("updateNoNotes");
+      box.appendChild(p);
+      return;
+    }
+    const ul = document.createElement("ul");
+    items.forEach((item) => {
+      const li = document.createElement("li");
+      appendRich(li, item);
+      ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  });
+  box.classList.remove("hidden");
 }
 
 function closeConfirm(result) {

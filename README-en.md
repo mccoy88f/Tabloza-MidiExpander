@@ -6,7 +6,7 @@ Turns a Raspberry Pi into a headless MIDI expander with SoundFont synthesis, RTP
 
 The project originated as support for [www.tabloza.live](https://www.tabloza.live) and its karaoke app **Tabloza Sing**.
 
-> **New in 4.0.0** — new interface with the Tabloza design (sidebar on desktop, bottom bar on phones), Spanish, output compression, controls from the Tabloza apps, safer sign-in (attempt limit, password-free kiosk only on the Pi's own display) and panel updates that no longer leave the panel offline.
+> **What's new** in every version: [CHANGELOG.md](CHANGELOG.md) (in Italian). Since 4.0, in short: new interface with the Tabloza design (sidebar on desktop, bottom bar on phones), Spanish, output compression, controls from the Tabloza apps, safer sign-in (attempt limit, password-free kiosk only on the Pi's own display) and panel updates that show what's new first and ask before installing. Since 4.0.1 sound comes back by itself when the USB sound card reconnects; since 4.0.2 Tabloza Sing reconnects by itself when the synth restarts.
 
 ---
 
@@ -187,12 +187,12 @@ USB/HDMI cards may automatically use a 48 kHz sample rate.
 | **CPU** | Usage percent, load average, core count |
 | **Disk** | Used/free space on `/var/lib/tabloza`, SF2 upload limit |
 | **Temperature** | Raspberry Pi SoC (thermal zone or `vcgencmd`) |
-| **Updates** | **Check for updates** button (GitHub → `sudo tabloza-update`) |
+| **Updates** | **Check for updates** button: what's new in the new version, then "Update now" or "Later" |
 | **Event console** | Text logs (WiFi, network, SF2, synth, web…) with **Clear** button |
 
 ### Software updates
 
-**From the panel:** **Diagnostics → Check for updates**. If available, installation runs in the background and services restart.
+**From the panel:** **System → Check for updates**. When a newer version exists, a window shows what's new (from [CHANGELOG.md](CHANGELOG.md)) with **Update now** / **Later**; "Update now" installs in the background and restarts the services (audio stops for a few seconds). The same window appears by itself when the panel opens, once per version. The panel only offers versions newer than the installed one.
 
 **No Internet connection:** if the Pi can't reach GitHub, the panel shows a warning with the option to manually upload a project ZIP (downloaded from GitHub via **Code → Download ZIP**, `main` branch). This only updates the application code (not system dependencies) and restarts services automatically.
 
@@ -390,7 +390,7 @@ See [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 sudo tabloza-update
 ```
 
-Or from the web panel: **Diagnostics → Check for updates**.
+Or from the web panel: **System → Check for updates** (it shows what's new first).
 
 Full reinstall (keeps data unless you delete `/var/lib/tabloza`):
 

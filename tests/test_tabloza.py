@@ -1306,10 +1306,18 @@ class TestUpdateUtils(unittest.TestCase):
             MagicMock(returncode=0, stdout="bbb\n"),
             MagicMock(returncode=0, stdout="1.0.0\n"),
             MagicMock(returncode=0, stdout="1.1.0\n"),
+            MagicMock(returncode=0, stdout="# Novità\n\n## 1.1.0\n- Nuovo\n\n## 1.0.0\n- Vecchio\n"),  # CHANGELOG.md
         ]
         result = self.uu.check_for_update(fetch=True)
         self.assertTrue(result["update_available"])
         self.assertEqual(result["remote_version"], "1.1.0")
+        self.assertEqual(result["changelog"], [{"version": "1.1.0", "notes": "- Nuovo"}])
+
+    def test_parse_changelog_only_newer_versions_newest_first(self):
+        text = "# Novità\n\n## 4.0.0\n- a\n\n## 4.0.2\n- c\n  riga due\n\n## 4.0.1\n- b\n"
+        entries = self.uu.parse_changelog(text, after="4.0.0")
+        self.assertEqual([e["version"] for e in entries], ["4.0.2", "4.0.1"])
+        self.assertEqual(entries[0]["notes"], "- c\n  riga due")
 
     @patch("update_utils.subprocess.run")
     @patch("update_utils._run_git")

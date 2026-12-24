@@ -6,7 +6,7 @@ Trasforma un Raspberry Pi in un expander MIDI headless con sintesi SoundFont, RT
 
 Il progetto nasce come supporto al sito [www.tabloza.live](https://www.tabloza.live) per la sua app karaoke **Tabloza Sing**.
 
-> **Novità 4.0.0** — nuova interfaccia con il design di Tabloza (barra laterale su PC, barra in basso su cellulare), spagnolo, compressione dell'uscita, controlli dalle app Tabloza, accesso più sicuro (limite ai tentativi, kiosk senza password solo sul display del Pi) e aggiornamenti dal pannello che non lasciano più il pannello spento.
+> **Novità** di ogni versione in [CHANGELOG.md](CHANGELOG.md). In breve dalla 4.0: nuova interfaccia con il design di Tabloza (barra laterale su PC, barra in basso su cellulare), spagnolo, compressione dell'uscita, controlli dalle app Tabloza, accesso più sicuro (limite ai tentativi, kiosk senza password solo sul display del Pi) e aggiornamenti dal pannello che mostrano prima le novità e chiedono se installare. Dalla 4.0.1 il suono riparte da solo se la scheda USB si ricollega; dalla 4.0.2 Tabloza Sing si ricollega da solo quando il synth riparte.
 
 ---
 
@@ -195,12 +195,12 @@ Scheda **Diagnostica** nella pagina **Sistema**, aggiornata ogni ~2 s mentre la 
 | **CPU** | Percentuale utilizzo, load average, numero core |
 | **Disco** | Spazio usato/libero su `/var/lib/tabloza`, limite upload SF2 |
 | **Temperatura** | SoC Raspberry Pi (thermal zone o `vcgencmd`) |
-| **Aggiornamenti** | Pulsante **Verifica aggiornamenti** (GitHub → `sudo tabloza-update`) |
+| **Aggiornamenti** | Pulsante **Verifica aggiornamenti**: novità della nuova versione, poi «Aggiorna ora» o «Più tardi» |
 | **Console eventi** | Log testuali (WiFi, rete, SF2, synth, web…) con pulsante **Svuota** |
 
 ### Aggiornamenti software
 
-**Dal pannello:** **Diagnostica → Verifica aggiornamenti**. Se disponibile, l’installazione parte in background e i servizi vengono riavviati.
+**Dal pannello:** **Sistema → Verifica aggiornamenti**. Se c'è una versione più nuova si apre una finestra con le novità (da [CHANGELOG.md](CHANGELOG.md)) e i pulsanti **Aggiorna ora** / **Più tardi**; con «Aggiorna ora» l'installazione parte in background e i servizi si riavviano (l'audio si ferma per qualche secondo). La stessa finestra compare da sola all'apertura del pannello, una volta per versione. Il pannello propone solo versioni più nuove di quella installata.
 
 **Senza connessione a Internet:** se il Pi non riesce a raggiungere GitHub, il pannello mostra un avviso con la possibilità di caricare manualmente uno ZIP del progetto (scaricato da GitHub con **Code → Download ZIP**, branch `main`). Aggiorna solo il codice applicativo (non le dipendenze di sistema) e riavvia i servizi automaticamente.
 
@@ -408,7 +408,7 @@ Vedi [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
 sudo tabloza-update
 ```
 
-Oppure dal pannello web: **Diagnostica → Verifica aggiornamenti**.
+Oppure dal pannello web: **Sistema → Verifica aggiornamenti** (prima mostra le novità).
 
 Reinstallazione completa (mantiene i dati se non elimini `/var/lib/tabloza`):
 
